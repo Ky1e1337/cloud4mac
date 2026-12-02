@@ -1183,4 +1183,5 @@ export default {
   'party.duoRoomsHaveNoSharedQueue': '雙人房間沒有共享佇列，切歌由房主決定',
   'musicBrowser.playAllInRoom': '在房間裡播放全部',
   'musicBrowser.switchTrack': '切到',
+  'adaptiveShell.openProfile': '{nickname} · 開啟個人主頁',
 } as const

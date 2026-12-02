@@ -1342,4 +1342,5 @@ export default {
   'party.duoRoomsHaveNoSharedQueue': '2人部屋には共有キューがありません。曲はホストが選びます',
   'musicBrowser.playAllInRoom': 'この部屋で全部再生',
   'musicBrowser.switchTrack': 'この曲に切り替え',
+  'adaptiveShell.openProfile': '{nickname} · プロフィールを開く',
 } as const

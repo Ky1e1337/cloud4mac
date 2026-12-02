@@ -91,8 +91,15 @@
 }
 .mp-chrome-actions .mp-badge {
   position: absolute;
-  top: -1px;
-  right: -6px;
+  /* Sit on the avatar's edge, not over it: a 16px badge centred on a 24px
+     avatar hides most of the face. */
+  top: -5px;
+  right: -8px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  font-size: 9px;
+  box-shadow: 0 0 0 1.5px var(--mp-chrome-fill, #1b1a20);
 }
 .mp-window-chrome button,
 .surface-page .panel-titlebar :is(button, form, input) {

@@ -1163,4 +1163,5 @@ export default {
   'party.duoRoomsHaveNoSharedQueue': '双人房间没有共享队列，切歌由房主决定',
   'musicBrowser.playAllInRoom': '在房间里播放全部',
   'musicBrowser.switchTrack': '切到',
+  'adaptiveShell.openProfile': '{nickname} · 打开个人主页',
 } as const

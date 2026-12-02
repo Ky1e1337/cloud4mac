@@ -1328,4 +1328,5 @@ export default {
   'party.duoRoomsHaveNoSharedQueue': 'This two-person room has no shared queue — the host picks the tracks',
   'musicBrowser.playAllInRoom': 'Play all in this room',
   'musicBrowser.switchTrack': 'Switch to',
+  'adaptiveShell.openProfile': '{nickname} · Open profile',
 } as const

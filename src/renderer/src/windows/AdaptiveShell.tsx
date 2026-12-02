@@ -128,13 +128,11 @@ export function WindowChrome({
         <IconButton
           className="chrome-account"
           label={
-            unread
-              ? t('adaptiveShell.viewUnreadMessages')
-              : nickname
-                ? t('adaptiveShell.openSettings', { nickname })
-                : t('adaptiveShell.signIn')
+            nickname
+              ? t('adaptiveShell.openProfile', { nickname })
+              : t('adaptiveShell.signIn')
           }
-          onClick={() => open(unread ? 'private' : nickname ? 'settings' : 'login')}
+          onClick={() => open(nickname ? 'profile' : 'login')}
         >
           {nickname ? <UserAvatar name={nickname} src={avatar} /> : <UserRound size={16} />}
           <UnreadBadge count={unread} />

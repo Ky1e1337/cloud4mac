@@ -87,10 +87,16 @@ function pickArtistTagsFromIdentify(body: any): string[] | undefined {
   return parts.length > 1 ? parts.slice(1) : undefined
 }
 
+/**
+ * The play-record endpoint answers under a different key per range:
+ * `allData` for all time, `weekData` for the last week. Reading only `allData`
+ * made the weekly tab look empty even when the account had plays.
+ */
 function pickRecords(body: any): RecordEntry[] {
-  const all = body?.allData ?? body?.body?.allData ?? []
-  if (!Array.isArray(all)) return []
-  return all.flatMap((row: any) => {
+  const root = body?.body ?? body
+  const rows = [root?.allData, root?.weekData].find(Array.isArray) ?? []
+  if (!Array.isArray(rows)) return []
+  return rows.flatMap((row: any) => {
     const s = row?.song
     if (!s?.id) return []
     return [
