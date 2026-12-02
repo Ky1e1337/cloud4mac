@@ -2,6 +2,7 @@ import { getUiLanguage, t } from '../../shared/ui-language'
 import { useEffect, useRef, useState } from 'react'
 import { invitation, parseInvitation, toSong } from '../../shared/protocol'
 import { TogetherRoom, ids } from './duo-room'
+import { watchOutputDevices } from './audio-devices'
 import {
   heartbeatInterval,
   parsePreviewCreator,
@@ -239,6 +240,12 @@ export function useParty() {
   const syncPlayer = useRef<RoomPlayer | null>(null)
   const transition = useRef<RoomTransition | null>(null)
   const actionLock = useRef(false)
+  // The device listener is registered once on mount, so it reaches the current
+  // pause handler through a ref instead of a stale closure.
+  const pauseLocallyRef = useRef<(() => void) | null>(null)
+  // Set when the headphones came out. Cleared the moment the listener asks to
+  // play again. Without it the room's PLAY would undo the pause on the next poll.
+  const outputPaused = useRef(false)
   const generation = useRef(0)
   const leavingEpoch = useRef<number | null>(null)
   const interval = useRef(5000)
@@ -488,6 +495,18 @@ export function useParty() {
         serverTime: cmd.serverTime,
       })
     })
+    // Pulling out the headphones pauses this machine only. Telling the room would
+    // stop the other person's music because someone unplugged a cable — an
+    // accident on one side must not end the session for everyone.
+    pauseLocallyRef.current = () => {
+      outputPaused.current = true
+      audio.current?.pause()
+      void syncPlayer.current?.setListening(false)
+      setPlaying(false)
+    }
+    const stopWatchingOutputs = watchOutputDevices(() => {
+      pauseLocallyRef.current?.()
+    })
     const unsubscribeMembers = window.together.onRoomMembers((update) => {
       const active = roomRef.current
       if (!active || (update.roomId && update.roomId !== active.roomId)) return
@@ -529,6 +548,7 @@ export function useParty() {
       unsubscribe()
       unsubscribeMembers()
       unsubscribeCommands()
+      stopWatchingOutputs()
     }
   }, [])
   useEffect(() => {
@@ -800,7 +820,7 @@ export function useParty() {
             // only touches play/pause: the position is authoritative locally
             // between commands, so never re-seek from a poll.
             const known = duoRoom.current?.known
-            if (known && !syncPlayer.current?.auditioning) {
+            if (known && !syncPlayer.current?.auditioning && !outputPaused.current) {
               const shouldPlay = known.playing
               const isPaused = audio.current?.paused ?? true
               if (shouldPlay === isPaused) await syncPlayer.current?.setListening(shouldPlay)

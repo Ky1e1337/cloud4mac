@@ -696,11 +696,19 @@ app.whenReady().then(() => {
     win.webContents.session.setPermissionCheckHandler(
       (wc, permission, _origin, details) =>
         wc === win?.webContents &&
-        permission === 'media' &&
-        Date.now() < microphoneUntil &&
-        details.mediaType === 'audio',
+        // Output device *names* come under their own permission. Allowing it
+        // reveals which speakers are connected so unplugging can be detected;
+        // it grants no audio capture, unlike 'media'.
+        (permission === ('speaker-selection' as typeof permission) ||
+          (permission === 'media' &&
+            Date.now() < microphoneUntil &&
+            details.mediaType === 'audio')),
     )
     win.webContents.session.setPermissionRequestHandler((wc, permission, callback, details) => {
+      if (wc === win?.webContents && permission === ('speaker-selection' as typeof permission)) {
+        callback(true)
+        return
+      }
       const allowed =
         wc === win?.webContents &&
         permission === 'media' &&
