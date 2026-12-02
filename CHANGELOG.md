@@ -56,6 +56,12 @@ Cloud4Mac 基于 [Music Party](https://github.com/tabidachinokaze/music-party) `
 pnpm vitest run tests/duo-room.test.ts
 ```
 
+### 构建产物
+
+- `mac-arm64`：Apple 芯片，本机原生测试
+- `mac-x64`：Intel 芯片，在 Apple 芯片机器上通过 Rosetta 2 验证
+  （能启动、界面完整、播放与房间同步正常），未在真实 Intel Mac 上运行
+
 ### 已知限制
 
 - 没有 Apple 代码签名与公证，首次打开需右键 → 打开

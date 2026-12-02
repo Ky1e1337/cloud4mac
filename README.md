@@ -13,14 +13,19 @@
 
 见 [Releases](https://github.com/Ky1e1337/cloud4mac/releases)。
 
-| 文件 | 适用 |
+| 文件 | 芯片 |
 |---|---|
-| `cloud4mac-<版本>-mac-arm64.dmg` | Apple 芯片（M1/M2/M3/M4） |
+| `cloud4mac-<版本>-mac-arm64.dmg` | Apple 芯片（M1 / M2 / M3 / M4） |
 | `cloud4mac-<版本>-mac-x64.dmg` | Intel 芯片 |
-| `cloud4mac-<版本>-mac-arm64.zip` | 免安装，解压即用 |
-| `SHA256SUMS.txt` | 校验值，下载后请核对 |
+| `cloud4mac-<版本>-mac-{arch}.zip` | 免安装，解压即用 |
+| `SHA256SUMS.txt` | 四个文件的校验值，下载后请核对 |
+
+不确定芯片：左上角  →「关于本机」。显示 Apple M 系列选 arm64，显示 Intel Core 选 x64。
 
 **系统要求**：macOS 12 或更高。
+
+**关于 Intel 版**：x64 构建在 Apple 芯片机器上通过 Rosetta 2 验证过（能启动、
+界面完整、播放与房间同步正常），但没有在真实 Intel Mac 上运行过。
 
 ---
 
@@ -100,6 +105,7 @@ pnpm exec electron-builder --mac dir
 ## 已知限制
 
 - **没有 Apple 签名和公证**，首次打开需按上面的步骤放行。
+- **Intel 版未在真实 Intel 机器上验证**，仅在 Rosetta 2 下测试。
 - **双人房间没有心跳**。长时间挂在房间里可能被服务端踢出，重新加入即可。
 - **多人房间未完整测试**。双人房间是主要目标，多人匹配的路径来自上游，未逐一验证。
 - **评论只能发文字**，暂不支持表情和图片。
