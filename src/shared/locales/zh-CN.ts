@@ -1164,4 +1164,11 @@ export default {
   'musicBrowser.playAllInRoom': '在房间里播放全部',
   'musicBrowser.switchTrack': '切到',
   'adaptiveShell.openProfile': '{nickname} · 打开个人主页',
+  'room.hoursMinutes': '{hours} 小时 {minutes} 分',
+  'room.minutes': '{minutes} 分钟',
+  'room.starMilestone': '已一起听 {hours} 小时 · 每 {per} 小时一颗星（{lit}/{slots}）',
+  'room.justStarted': '刚刚开始',
+  'room.sinceFirst': '{date} 起',
+  'room.sessionCount': '{count} 次',
+  'room.thisSession': '本次 {time}',
 } as const

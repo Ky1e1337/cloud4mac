@@ -25,6 +25,7 @@ export const multiEndpoints = {
   // Same cookie, older endpoint family under /api/listen/together/*.
   duoStatus: '/api/listen/together/status/get',
   duoPlaylist: '/api/listen/together/sync/playlist/get',
+  duoStats: '/api/listen/together/relation/statistics/get/v2',
   duoCommand: '/api/listen/together/play/command/report',
   duoSyncList: '/api/listen/together/sync/list/command/report',
   duoHeartbeat: '/api/listen/together/heartbeat',
@@ -59,6 +60,12 @@ export function multiPayload(method: MultiMethod, args: Record<string, unknown>,
       return { roomId }
     case 'duoPlaylist':
       return { roomId }
+    case 'duoStats':
+      // Official client posts both members' ids; a GET returns 400.
+      return {
+        roomId: String(args.roomId ?? ''),
+        roomUserIds: String(args.roomUserIds ?? '[]'),
+      }
     case 'duoSyncList':
       // Mirrors the bundled module: one JSON blob under playlistParam, and the
       // version is a list of {userId, version} entries.

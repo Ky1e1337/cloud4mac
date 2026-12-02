@@ -116,6 +116,7 @@ const fields: Partial<Record<Method, string[]>> = {
   duoSyncList: ['roomId', 'commandType', 'userId', 'version', 'randomList', 'displayList'],
   duoPlaylist: ['roomId'],
   duoStatus: [],
+  duoStats: ['roomId', 'roomUserIds'],
   duoHeartbeat: ['roomId'],
   duoLeave: ['roomId'],
   multiAdd: ['roomId', 'songId'],

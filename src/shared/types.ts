@@ -55,6 +55,7 @@ export type Method =
   | 'multiChatSend'
   | 'duoStatus'
   | 'duoPlaylist'
+  | 'duoStats'
   | 'duoCommand'
   | 'duoSyncList'
   | 'duoHeartbeat'
@@ -174,6 +175,14 @@ export interface Room {
   duo?: boolean
   chatRoomId?: string | null
   roomBizType?: number | string | null
+  /** Total seconds the two of you have listened together, from the server. */
+  totalSeconds?: number
+  /** Seconds in this particular room. */
+  currentSeconds?: number
+  /** How many sessions the pair has had. */
+  listenCount?: number
+  /** When the pair first listened together, as the server formats it. */
+  firstListen?: string
 }
 export interface QueueSong {
   songId: string

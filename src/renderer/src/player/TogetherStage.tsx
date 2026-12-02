@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { t } from '../../../shared/ui-language'
 import type { useParty } from '../useParty'
+import { TogetherWatchTime } from './TogetherDuration'
 
 type Party = ReturnType<typeof useParty>
 
@@ -112,6 +113,12 @@ export function TogetherStage({ party: p, children }: { party: Party; children: 
       <p className="together-stage-status" role="status">
         <span className="together-stage-dot" aria-hidden="true" />
         {count > 1 ? t('room.listeningCount', { count }) : t('common.listenTogether')}
+        {p.duoStats?.totalSeconds ? (
+          <>
+            <span className="together-stage-sep" aria-hidden="true" />
+            <TogetherWatchTime stats={p.duoStats} />
+          </>
+        ) : null}
       </p>
     </div>
   )
@@ -134,6 +141,12 @@ export function TogetherBadge({ party: p }: { party: Party }) {
         ))}
       </span>
       <span>{count > 1 ? t('room.listeningCount', { count }) : t('common.listenTogether')}</span>
+      {p.duoStats?.totalSeconds ? (
+        <>
+          <span className="together-stage-sep" aria-hidden="true" />
+          <TogetherWatchTime stats={p.duoStats} />
+        </>
+      ) : null}
     </div>
   )
 }

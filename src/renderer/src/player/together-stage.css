@@ -321,3 +321,24 @@
     display: none;
   }
 }
+
+/* Separator between the status parts (count · duration · stars). */
+.together-stage-sep {
+  width: 1px;
+  height: 10px;
+  margin: 0 2px;
+  background: color-mix(in oklab, var(--mp-text-secondary) 35%, transparent);
+}
+
+.together-watch {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+  color: var(--mp-text-secondary);
+}
+
+.together-watch svg {
+  opacity: 0.75;
+}
+

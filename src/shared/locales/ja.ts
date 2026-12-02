@@ -1343,4 +1343,11 @@ export default {
   'musicBrowser.playAllInRoom': 'この部屋で全部再生',
   'musicBrowser.switchTrack': 'この曲に切り替え',
   'adaptiveShell.openProfile': '{nickname} · プロフィールを開く',
+  'room.hoursMinutes': '{hours} 時間 {minutes} 分',
+  'room.minutes': '{minutes} 分',
+  'room.starMilestone': '一緒に聴いて {hours} 時間 · {per} 時間ごとに星ひとつ（{lit}/{slots}）',
+  'room.justStarted': '始まったばかり',
+  'room.sinceFirst': '{date} から',
+  'room.sessionCount': '{count} 回',
+  'room.thisSession': '今回は {time}',
 } as const

@@ -1329,4 +1329,11 @@ export default {
   'musicBrowser.playAllInRoom': 'Play all in this room',
   'musicBrowser.switchTrack': 'Switch to',
   'adaptiveShell.openProfile': '{nickname} · Open profile',
+  'room.hoursMinutes': '{hours}h {minutes}m',
+  'room.minutes': '{minutes}m',
+  'room.starMilestone': '{hours}h together · one star per {per}h ({lit}/{slots})',
+  'room.justStarted': 'Just started',
+  'room.sinceFirst': 'since {date}',
+  'room.sessionCount': '{count} sessions',
+  'room.thisSession': '{time} this session',
 } as const

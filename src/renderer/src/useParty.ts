@@ -74,6 +74,7 @@ function roomFromDuoStatus(body: any) {
       roomUsers: Array.isArray(info.roomUsers) ? info.roomUsers : undefined,
       // FRIEND rooms are the private two-person kind.
       roomBizType: info.roomType === 'FRIEND' ? 1 : (info.roomBizType ?? null),
+      roomCreateTime: info.roomCreateTime ?? undefined,
     },
   }
 }
@@ -225,6 +226,9 @@ export function useParty() {
   const duoOrder = useRef<string[]>([])
   // Last playStatus seen for the duo room, so we only react to real changes.
   const duoPlayMode = useRef('ORDER_LOOP')
+  // Negative sentinel: `performance.now()` starts near zero, so a plain 0 would
+  // make the first poll fail the "60s since last fetch" test and never load stats.
+  const duoStatsAt = useRef(-60_000)
   // When the listener last moved the rail; room answers are ignored briefly after.
   const seekGuard = useRef(0)
   // The room's bookkeeping, translated from the reference client.
@@ -256,6 +260,14 @@ export function useParty() {
   // Duo rooms keep a shared playlist on the server; cache its rows so the queue
   // drawer can show them without a multi-match endpoint (which rejects duo rooms).
   const [duoQueue, setDuoQueue] = useState<RoomQueueEntry[]>([])
+  // Listening statistics for the pair, from the server. `totalSeconds` is the
+  // lifetime figure a phone shows; the room's own clock is a different number.
+  const [duoStats, setDuoStats] = useState<{
+    totalSeconds: number
+    currentSeconds: number
+    listenCount: number
+    firstListen: string
+  } | null>(null)
   // Full song details for the duo queue rows, filled by the same fetch as durations.
   const duoTracks = useRef(new Map<string, Song>())
   const disconnected = useRef(false)
@@ -655,6 +667,8 @@ export function useParty() {
   }
   function clearRoom(forget = true) {
     detachRoom(forget)
+    setDuoStats(null)
+    duoStatsAt.current = -60_000
     syncPlayer.current?.reset()
     localPlayingId.current = ''
     setCurrent(selectedPersonalSong())
@@ -752,6 +766,7 @@ export function useParty() {
       next.creatorName === active.creatorName
     )
       return
+    if (roomRef.current?.roomId !== next.roomId) duoStatsAt.current = -60_000
     roomRef.current = next
     setRoom(next)
   }
@@ -793,6 +808,29 @@ export function useParty() {
             // It decides what in this answer is news; everything else is ignored,
             // which is what stops a poll from undoing a command in flight.
             const received = Date.now()
+            // Statistics change slowly; refresh at most once a minute.
+            if (performance.now() - duoStatsAt.current > 60_000) {
+              duoStatsAt.current = performance.now()
+              const ids = (snapshot.multiRoomInfoDTO?.roomUsers ?? [])
+                .map((u: any) => String(u?.userId ?? ''))
+                .filter(Boolean)
+              if (ids.length)
+                void api('duoStats', {
+                  roomId: String(snapshot.roomId),
+                  roomUserIds: JSON.stringify(ids),
+                })
+                  .then((body: any) => {
+                    const d = body?.data
+                    if (!d) return
+                    setDuoStats({
+                      totalSeconds: Number(d.totalConnectionTime) || 0,
+                      currentSeconds: Number(d.currentConnectionTime) || 0,
+                      listenCount: Number(d.listenCount) || 0,
+                      firstListen: typeof d.createTime === 'string' ? d.createTime : '',
+                    })
+                  })
+                  .catch(() => {})
+            }
             const news = duoRoom.current?.read(playlist?.data, received)
             const order = ids(playlist?.data?.playlist?.displayList?.result)
             if (typeof playlist?.data?.playlist?.playMode === 'string')
@@ -1771,6 +1809,7 @@ export function useParty() {
     previousSong,
     /** Duo rooms: the shared playlist, read from sync/playlist/get. */
     duoQueue,
+    duoStats,
     recommendOperation,
     likeRoomSong,
     songs,
