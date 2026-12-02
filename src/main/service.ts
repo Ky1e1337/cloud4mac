@@ -468,11 +468,47 @@ export class ApiService {
         }
         if (['multiRemove', 'multiUp', 'multiLike', 'multiRedHeart'].includes(method)) {
           const status = await invoke('multiStatus', { cookie: this.cookie, timeout: 12000 })
-          if (status.body?.data?.multiLtRoomSnapshot?.roomId !== args.roomId)
+          let verification = status.body
+          let duoRoom = false
+          if (verification?.data?.multiLtRoomSnapshot?.roomId !== args.roomId) {
+            // A two-person room answers nothing on the multi endpoint — no
+            // snapshot at all — so confirm it on the duo endpoint instead and
+            // rebuild the shape the checks below read. In that protocol a track
+            // has no separate bizId: its bizId is its songId (see buildDuoQueue).
+            const duo = await invoke('duoStatus', { cookie: this.cookie, timeout: 12000 })
+            const info = duo.body?.data?.roomInfo
+            if (duo.body?.data?.inRoom !== true || info?.roomId !== args.roomId)
+              throw new Error(t('common.yourAccountHasLeftThisRoomReconnectTo'))
+            duoRoom = true
+            const playlist = await invoke('duoPlaylist', {
+              roomId: String(args.roomId),
+              cookie: this.cookie,
+              timeout: 12000,
+            })
+            const playing = Number(playlist.body?.data?.playCommand?.targetSongId)
+            verification = {
+              code: 200,
+              data: {
+                multiLtRoomSnapshot: {
+                  roomId: info.roomId,
+                  roomPlaySongInfo:
+                    Number.isFinite(playing) && playing > 0
+                      ? { playSong: { songId: String(playing), songBizId: String(playing) } }
+                      : undefined,
+                },
+              },
+            }
+          }
+          if (verification?.data?.multiLtRoomSnapshot?.roomId !== args.roomId)
             throw new Error(t('common.yourAccountHasLeftThisRoomReconnectTo'))
+          // A two-person room has no room favourite: the server answers 400
+          // 暂无操作权限 for both operate values that carry one (3 and 5). The
+          // personal like already went through, so there is nothing to report.
+          if (duoRoom && (method === 'multiLike' || method === 'multiRedHeart'))
+            return { code: 200, data: { roomFavoriteUnsupported: true } }
           if (method === 'multiLike' || method === 'multiRedHeart')
             assertRoomCurrentSong(
-              status.body,
+              verification,
               {
                 roomId: String(args.roomId),
                 songId: String(args.songId),
@@ -510,7 +546,7 @@ export class ApiService {
                   throw new Error(t('service.youCanOnlyRemoveTracksYouSuggested'))
                 if (
                   String(
-                    status.body.data.multiLtRoomSnapshot.roomPlaySongInfo?.playSong?.songBizId,
+                    verification.data.multiLtRoomSnapshot.roomPlaySongInfo?.playSong?.songBizId,
                   ) === args.bizId
                 )
                   throw new Error(t('service.youCannotRemoveTheTrackCurrentlyPlaying'))
