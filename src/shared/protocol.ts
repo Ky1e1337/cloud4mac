@@ -39,7 +39,18 @@ export function parseInvitation(input: string): MultiInvitation {
   return { roomId, inviterUid, isFLT: false }
 }
 
+/**
+ * The link NetEase's own apps share for a two-person room. Multi-person rooms
+ * live under /multishare/ with an inviterUid; two-person rooms use /share/ with
+ * inviterId, and mixing the two produces a link the other side cannot open.
+ */
 export function invitation(room: Room): string {
+  if (room.duo) {
+    const url = new URL('https://st.music.163.com/listen-together/share/')
+    url.searchParams.set('roomId', room.roomId)
+    url.searchParams.set('inviterId', room.inviterUid)
+    return url.toString()
+  }
   const url = new URL('https://st.music.163.com/listen-together/multishare/index.html')
   url.searchParams.set('roomId', room.roomId)
   url.searchParams.set('inviterUid', room.inviterUid)

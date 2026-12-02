@@ -31,14 +31,22 @@ export function QueueDrawer({
   const [removing, setRemoving] = useState<RoomQueueEntry | null>(null)
   const roomId = p.room?.roomId
   const inRoom = !!roomId
+  // Duo rooms have no shared queue, so queue actions would always be rejected.
+  const duoRoom = !!p.room?.duo
   const historyTab = inRoom && historyRoomId === roomId
+  // Duo rooms reject the multi-match queue endpoint, so their shared list comes
+  // straight from the room's own playlist poll.
+  const duoQueue = p.duoQueue ?? []
   const roomQueue = useRoomQueue(
     p.api,
     roomId,
     p.roomPlayback?.version,
-    !closing && !historyTab,
+    !closing && !historyTab && !duoRoom,
     p.queueRevision,
   )
+  const queueRows = duoRoom ? duoQueue : roomQueue.entries
+  const queueLoading = duoRoom ? false : roomQueue.loading
+  const queueError = duoRoom ? '' : roomQueue.error
   const history = useRoomQueue(
     p.api,
     roomId,
@@ -50,7 +58,7 @@ export function QueueDrawer({
   )
   const activeList = historyTab ? history : roomQueue
   const scope = `${p.account?.userId || 'guest'}:${p.room?.roomId || 'personal'}`
-  const currentIndex = roomQueue.entries.findIndex(
+  const currentIndex = queueRows.findIndex(
     (entry) => entry.songBizId === p.roomPlayback?.song?.songBizId,
   )
   const officialSong = p.roomPlayback?.song
@@ -64,9 +72,9 @@ export function QueueDrawer({
     })
   }
   const currentRecommender = roomSong
-    ? recommenderName(roomSong, roomQueue.entries[currentIndex])
+    ? recommenderName(roomSong, queueRows[currentIndex])
     : ''
-  const queued = currentIndex < 0 ? roomQueue.entries : roomQueue.entries.slice(currentIndex + 1)
+  const queued = currentIndex < 0 ? queueRows : queueRows.slice(currentIndex + 1)
   const ids = p.room ? [] : p.personalQueue.slice(0, limit)
   const historyRows = history.entries.filter((entry) => entry.songBizId !== roomSong?.songBizId)
   const visibleRoomRows = historyTab ? historyRows.slice(0, historyLimit) : queued.slice(0, limit)
@@ -76,7 +84,7 @@ export function QueueDrawer({
     detailIds.push(currentSongId)
   const { tracks, loading, error, retry } = useQueueTracks(p.api, scope, closing ? [] : detailIds)
   const nowPlaying = inRoom
-    ? roomQueue.entries[currentIndex]?.track ||
+    ? queueRows[currentIndex]?.track ||
       (p.current?.id === officialSong?.songId ? p.current : null) ||
       (officialSong ? tracks[officialSong.songId] : null)
     : p.current
@@ -85,15 +93,15 @@ export function QueueDrawer({
       (p.current?.id === nowPlaying.id ? p.current.artists : undefined) ||
       nowPlaying.artists
     : undefined
-  const listError = (inRoom && activeList.error) || error
+  const listError = (inRoom && !historyTab && queueError) || (inRoom && historyTab && activeList.error) || error
   const queueSentinel = useScrollPagination({
     enabled: !closing,
     scope: historyTab ? scope + ':history' : scope,
-    loading: inRoom ? activeList.loading : loading,
+    loading: inRoom ? (historyTab ? activeList.loading : queueLoading) : loading,
     hasMore: historyTab
       ? !history.complete || historyRows.length > historyLimit
       : (inRoom ? queued.length : p.personalQueue.length) > limit,
-    blocked: inRoom ? !!activeList.error : !!error,
+    blocked: inRoom ? (historyTab ? !!activeList.error : !!queueError) : !!error,
     contentKey: historyTab ? historyLimit : limit,
     onLoad: () => (historyTab ? setHistoryLimit : setLimit)((value) => value + 100),
   })
@@ -107,7 +115,7 @@ export function QueueDrawer({
     if (!inTrail) setHistoryRoomId(null)
   }, [inTrail])
   const count = inRoom
-    ? roomQueue.complete
+    ? duoRoom || roomQueue.complete
       ? queued.length
       : waitingCount(p.roomPlayback)
     : p.personalQueue.length
@@ -362,7 +370,7 @@ export function QueueDrawer({
                 ) : (
                   <Play size={15} className="queue-track-play" />
                 ))}
-              {inRoom && !historyTab && (
+              {inRoom && !duoRoom && !historyTab && (
                 <div className="queue-entry-actions">
                   <button
                     className="icon-btn"

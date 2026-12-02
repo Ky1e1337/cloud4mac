@@ -96,7 +96,7 @@ export function WindowChrome({
         <span className="mp-mark">
           <Disc3 size={13} strokeWidth={2.2} />
         </span>
-        <strong>Music Party</strong>
+        <strong>Cloud4Mac</strong>
       </div>
       <div className="mp-chrome-actions" inert={blocked}>
         {searchShortcut && (
@@ -161,6 +161,7 @@ export function Sidebar({
     ['recent', t('common.recentlyPlayed'), Clock3],
   ] as const
   const accountLinks = [
+    ['profile', t('profile.title'), UserRound],
     ['private', t('common.messages'), Mail],
     ['settings', t('common.settings'), Settings2],
   ] as const

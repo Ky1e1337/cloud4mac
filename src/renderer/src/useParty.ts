@@ -1,6 +1,7 @@
 import { getUiLanguage, t } from '../../shared/ui-language'
 import { useEffect, useRef, useState } from 'react'
 import { invitation, parseInvitation, toSong } from '../../shared/protocol'
+import { TogetherRoom, ids } from './duo-room'
 import {
   heartbeatInterval,
   parsePreviewCreator,
@@ -44,9 +45,101 @@ function roomFromStatus(body: any) {
   const data = body?.data
   const snapshot = data?.multiLtRoomSnapshot
   if (snapshot?.roomId) return snapshot
-  const expectsSnapshot = data?.status === 'IN_ROOM' || data?.status === 'RECONNECT_SUCCESS'
-  if (!expectsSnapshot && snapshot == null && (snapshot === null || data?.status)) return null
-  throw new Error(t('party.roomStatusIsNotAvailableYet'))
+  const status = data?.status
+  // The server says we are in a room but sent no snapshot: treat as a transient miss.
+  if (status === 'IN_ROOM' || status === 'RECONNECT_SUCCESS')
+    throw new Error(t('party.roomStatusIsNotAvailableYet'))
+  // Empty payload means "this account is not in a multi-match room", not an error.
+  return null
+}
+
+/**
+ * Classic two-person rooms answer on /api/listen/together/status/get, whose shape
+ * is flat: data.roomInfo holds the room and data.inRoom says whether there is one.
+ * Reshape it into the wire shape parseSnapshot already understands so members,
+ * the chat room and the host are parsed by the same code path as multi rooms.
+ */
+function roomFromDuoStatus(body: any) {
+  const data = body?.data
+  if (!data || data.inRoom !== true) return null
+  const info = data.roomInfo
+  if (!info || typeof info.roomId !== 'string' || !info.roomId) return null
+  return {
+    roomId: info.roomId,
+    __duo: true,
+    multiRoomInfoDTO: {
+      creatorId: info.creatorId,
+      chatRoomId: info.chatRoomId,
+      roomUsers: Array.isArray(info.roomUsers) ? info.roomUsers : undefined,
+      // FRIEND rooms are the private two-person kind.
+      roomBizType: info.roomType === 'FRIEND' ? 1 : (info.roomBizType ?? null),
+    },
+  }
+}
+
+
+/** The track after `current` in the room's list, wrapping at the end. */
+function nextInOrder(order: string[], current?: string) {
+  if (!order.length) return ''
+  if (!current) return order[0]
+  const at = order.indexOf(String(current))
+  return at < 0 || at + 1 >= order.length ? order[0] : order[at + 1]
+}
+
+/** Queue rows for a duo room, built from the shared list and cached details. */
+function buildDuoQueue(
+  order: string[],
+  tracks: Map<string, Song>,
+  durations: Map<string, number>,
+): RoomQueueEntry[] {
+  return order.map((id) => ({
+    songId: id,
+    songBizId: id,
+    songRcmdUid: '0',
+    recommender: '',
+    selfRecommended: false,
+    uped: false,
+    upCount: 0,
+    upCountKnown: false,
+    liked: false,
+    likeCount: 0,
+    track: tracks.get(id) ?? {
+      id,
+      name: t('common.unknownTrack'),
+      artist: '',
+      album: '',
+      cover: '',
+      duration: durations.get(id) ?? 0,
+    },
+  }))
+}
+
+/**
+ * Fills in track lengths the duo command does not carry. `ids` must be a
+ * comma-separated string: the bridge validates it as one, not as an array.
+ */
+async function fetchDuoDurations(
+  api: (m: Method, a?: Record<string, unknown>) => Promise<any>,
+  body: any,
+  cache: Map<string, number>,
+  tracks?: Map<string, Song>,
+) {
+  const ids: string[] = (body?.data?.playlist?.displayList?.result ?? []).map((id: unknown) =>
+    String(id),
+  )
+  const missing = ids.filter((id) => !cache.has(id)).slice(0, 100)
+  if (missing.length === 0) return
+  try {
+    const detail = await api('song', { ids: missing.join(',') })
+    const list = detail?.songs ?? detail?.body?.songs ?? []
+    for (const song of list) {
+      const dur = Number(song?.dt ?? song?.duration)
+      if (Number.isFinite(dur) && dur > 0 && song?.id != null) cache.set(String(song.id), dur)
+      if (song?.id != null && tracks) tracks.set(String(song.id), toSong(song))
+    }
+  } catch {
+    /* A missing duration only affects seek accuracy for that track. */
+  }
 }
 
 export function useParty() {
@@ -123,6 +216,20 @@ export function useParty() {
   const refreshedSource = useRef('')
   const [current, setCurrent] = useState<Song | null>(null)
   const [position, setPosition] = useState(0)
+  const positionRef = useRef(0)
+  // The duo protocol needs a monotonically increasing clientSeq per room.
+  // Next track in the duo room's shared playlist, refreshed on every poll.
+  const duoNextSongId = useRef('')
+  // Full shared order for the duo room, so previous/next can both be computed.
+  const duoOrder = useRef<string[]>([])
+  // Last playStatus seen for the duo room, so we only react to real changes.
+  const duoPlayMode = useRef('ORDER_LOOP')
+  // When the listener last moved the rail; room answers are ignored briefly after.
+  const seekGuard = useRef(0)
+  // The room's bookkeeping, translated from the reference client.
+  const duoRoom = useRef<TogetherRoom | null>(null)
+  // Latest member rows, readable from callbacks without stale closures.
+  const memberDirectory = useRef<Member[]>([])
   const [playing, setPlaying] = useState(false)
   const [auditioning, setAuditioning] = useState(false)
   const [volume, setVolume] = useState(0.6)
@@ -137,9 +244,17 @@ export function useParty() {
   const interval = useRef(5000)
   const pollInFlight = useRef<Promise<void> | null>(null)
   const membersInFlight = useRef<Promise<void> | null>(null)
+  // Track lengths for duo rooms: their command payload carries no duration.
+  const duoDurations = useRef(new Map<string, number>())
+  // Duo rooms keep a shared playlist on the server; cache its rows so the queue
+  // drawer can show them without a multi-match endpoint (which rejects duo rooms).
+  const [duoQueue, setDuoQueue] = useState<RoomQueueEntry[]>([])
+  // Full song details for the duo queue rows, filled by the same fetch as durations.
+  const duoTracks = useRef(new Map<string, Song>())
   const disconnected = useRef(false)
   const audioFailure = useRef<{ song: string; until: number } | null>(null)
   function updateDirectory(incoming: Member[]) {
+    memberDirectory.current = incoming
     setMembers((current) => {
       // Poll and IM may return the same members in different orders. Keep the
       // existing rows in place and append new members where pending rows appear.
@@ -235,6 +350,10 @@ export function useParty() {
     return profile
   }
   useEffect(() => {
+    positionRef.current = position
+  }, [position])
+
+  useEffect(() => {
     let active = true
     const uid = String(account?.userId || '')
     if (!uid) {
@@ -259,7 +378,20 @@ export function useParty() {
           matchingRef.current
         )
           return
-        const snapshot = roomFromStatus(body)
+        let snapshot = roomFromStatus(body)
+        // Duo rooms never appear on the multi endpoint, so probe the other one.
+        if (!snapshot) {
+          const duo = await api('duoStatus')
+          if (
+            !active ||
+            String(accountRef.current?.userId) !== uid ||
+            epoch !== generation.current ||
+            roomRef.current ||
+            matchingRef.current
+          )
+            return
+          snapshot = roomFromDuoStatus(duo)
+        }
         const sampledAt = (at + performance.now()) / 2
         if (snapshot?.roomId && snapshot.roomId === rememberedRoom(uid)) {
           attachRoom(snapshot, uid, 'unknown', sampledAt)
@@ -330,6 +462,32 @@ export function useParty() {
     const unsubscribe = window.together.onTrace((trace) =>
       setTraces((items) => [trace, ...items].slice(0, 300)),
     )
+    // Commands pushed over the room's channel land here the instant they happen.
+    // The 2-second poll stays as the fallback for anything missed.
+    const unsubscribeCommands = window.together.onRoomCommand((raw) => {
+      const active = roomRef.current
+      const machine = duoRoom.current
+      if (!active?.duo || !machine) return
+      if (!raw?.song) return
+      const news = machine.push({
+        playback: {
+          song: raw.song,
+          playing: raw.playing,
+          progress: Math.max(0, raw.progress),
+        },
+        serverTime: raw.serverTime,
+        clientSeq: raw.clientSeq,
+        user: raw.user,
+      })
+      if (!news.command) return
+      const cmd = news.command
+      applyDuoCommand({
+        song: cmd.playback.song,
+        playing: cmd.playback.playing,
+        progress: cmd.playback.progress,
+        serverTime: cmd.serverTime,
+      })
+    })
     const unsubscribeMembers = window.together.onRoomMembers((update) => {
       const active = roomRef.current
       if (!active || (update.roomId && update.roomId !== active.roomId)) return
@@ -370,6 +528,7 @@ export function useParty() {
       syncPlayer.current?.reset()
       unsubscribe()
       unsubscribeMembers()
+      unsubscribeCommands()
     }
   }, [])
   useEffect(() => {
@@ -458,6 +617,7 @@ export function useParty() {
     }
   }
   function detachRoom(forget = true) {
+    duoRoom.current = null
     if (forget && roomRef.current) saveRoomId(null)
     transition.current?.pause()
     generation.current++
@@ -585,8 +745,15 @@ export function useParty() {
       try {
         const at = performance.now()
         const status = await api('multiStatus')
+        let snapshot = roomFromStatus(status)
+        // A duo room answers nothing on the multi endpoint, so ask the other one.
+        let duoBody: any = null
+        if (!snapshot) {
+          duoBody = await api('duoStatus')
+          if (epoch !== generation.current) return
+          snapshot = roomFromDuoStatus(duoBody)
+        }
         if (epoch !== generation.current) return
-        const snapshot = roomFromStatus(status)
         if (!snapshot || snapshot.roomId !== target.roomId) {
           if (leavingEpoch.current === epoch) return
           const available = snapshot ? parseSnapshot(snapshot, performance.now()) : null
@@ -594,6 +761,53 @@ export function useParty() {
           setAvailableRoom(available)
           setNotice(t('party.yourAccountHasLeftOrSwitchedRooms'))
           return
+        }
+        // Duo rooms keep playback on the playlist endpoint, not in the status body.
+        if (duoBody) {
+          try {
+            const playlist = await api('duoPlaylist', { roomId: snapshot.roomId })
+            if (epoch !== generation.current) return
+            await fetchDuoDurations(api, playlist, duoDurations.current, duoTracks.current)
+
+            // The room's bookkeeping is a pure state machine (see duo-room.ts).
+            // It decides what in this answer is news; everything else is ignored,
+            // which is what stops a poll from undoing a command in flight.
+            const received = Date.now()
+            const news = duoRoom.current?.read(playlist?.data, received)
+            const order = ids(playlist?.data?.playlist?.displayList?.result)
+            if (typeof playlist?.data?.playlist?.playMode === 'string')
+              duoPlayMode.current = playlist.data.playlist.playMode
+            duoOrder.current = order
+            // Use whatever the room is playing now, not only the track of a new
+            // command: an empty `news` used to make this fall back to order[0],
+            // which reset "next" to the first track on every poll.
+            const nowPlaying =
+              news?.command?.playback.song ?? duoRoom.current?.known?.song
+            duoNextSongId.current = nextInOrder(order, nowPlaying)
+            setDuoQueue(buildDuoQueue(order, duoTracks.current, duoDurations.current))
+
+            if (news?.command) {
+              const cmd = news.command
+              applyDuoCommand({
+                song: cmd.playback.song,
+                playing: cmd.playback.playing,
+                progress: cmd.playback.progress,
+                serverTime: cmd.serverTime,
+              })
+            }
+
+            // Bring a stalled local player back when the room says PLAY. This
+            // only touches play/pause: the position is authoritative locally
+            // between commands, so never re-seek from a poll.
+            const known = duoRoom.current?.known
+            if (known && !syncPlayer.current?.auditioning) {
+              const shouldPlay = known.playing
+              const isPaused = audio.current?.paused ?? true
+              if (shouldPlay === isPaused) await syncPlayer.current?.setListening(shouldPlay)
+            }
+          } catch {
+            /* Keep the room visible even if the playlist round-trip fails. */
+          }
         }
         applySnapshot(snapshot, (at + performance.now()) / 2, epoch)
       } catch (e: any) {
@@ -660,7 +874,10 @@ export function useParty() {
         } else {
           interval.current = Math.min(interval.current * 2, 60000)
           setHealth(t('party.reconnecting', { message: e.message }))
-          if (!syncPlayer.current?.auditioning) audio.current?.pause()
+          // A failed read says nothing about whether the room is playing. Pausing
+          // here made every transient network hiccup look like the room stopping,
+          // and the position kept advancing underneath. Keep playing and let the
+          // next successful read correct us.
         }
       }
     })()
@@ -710,7 +927,17 @@ export function useParty() {
       tags: snapshot.tags,
       chatRoomId: snapshot.chatRoomId,
       roomBizType: snapshot.roomBizType,
+      duo: value?.__duo === true,
     }
+    // The reference client treats a gap under 2s as ordinary jitter.
+    if (syncPlayer.current) syncPlayer.current.driftTolerance = 2
+    duoRoom.current = next.duo
+      ? new TogetherRoom({
+          id: next.roomId,
+          creator: String(creatorUid ?? ''),
+          me: String(accountRef.current?.userId ?? ''),
+        })
+      : null
     setAvailableRoom(null)
     roomRef.current = next
     saveRoomId(next.roomId)
@@ -767,7 +994,9 @@ export function useParty() {
     if (matchingRef.current) throw new Error(t('common.cancelMatchingFirst'))
     const at = performance.now()
     const body = await api('multiStatus')
-    const snapshot = roomFromStatus(body)
+    // Multi-match first; classic two-person rooms answer on the duo endpoint.
+    const snapshot =
+      roomFromStatus(body) ?? roomFromDuoStatus(await api('duoStatus'))
     if (!snapshot) {
       setAvailableRoom(null)
       saveRoomId(null)
@@ -909,11 +1138,89 @@ export function useParty() {
       bizId: target.bizId,
     })
   }
+  /**
+   * Applies one room command to the local player. Used both by the 2-second poll
+   * and by the room's push channel, so the two paths cannot disagree.
+   */
+  function applyDuoCommand(cmd: {
+    song: string
+    playing: boolean
+    progress: number
+    serverTime: number
+  }) {
+    const current = playbackRef.current
+    // While the guard is up, the listener's own drag is the truth: keep the
+    // position and only follow a real track change.
+    const held = performance.now() - seekGuard.current < 2500
+    const sameTrack = current?.song?.songId === cmd.song
+    // `progress` is where the song was when the command was issued, not where it
+    // is now. Extrapolate from the server's own stamp, exactly as the reference
+    // client does, or every delivery rewinds the rail by the delivery delay.
+    const trusted =
+      cmd.serverTime > 1_000_000_000_000 && Math.abs(Date.now() - cmd.serverTime) < 600_000
+    const elapsed = trusted ? Math.max(0, Date.now() - cmd.serverTime) : 0
+    const live = cmd.progress + (cmd.playing ? elapsed : 0)
+    const progress = held && sameTrack ? (current?.playedTime ?? live) : live
+    const duration = duoDurations.current.get(cmd.song) ?? 0
+    // The version is the server's stamp and always moves forward. Reusing an older
+    // one while the seek guard is up made the next real command look stale, so a
+    // track switch was silently rejected and the local player kept the old song.
+    applyPlayback(
+      {
+        playSong: { songId: cmd.song, songBizId: cmd.song },
+        version: cmd.serverTime,
+        playedTime: progress,
+        songDuration: duration,
+        forceSync: false,
+        waitSongCount: 0,
+      },
+      performance.now(),
+      generation.current,
+    )
+    void syncPlayer.current?.setListening(cmd.playing)
+  }
+
   async function playSong(song: Song, collectionIds?: string[]) {
     if (roomRef.current) {
+      const room = roomRef.current
       const epoch = generation.current
       const at = performance.now()
-      const body = await api('multiAdd', { roomId: roomRef.current.roomId, songId: song.id })
+      // Duo rooms have no recommendation queue: the host switches the shared
+      // track with a GOTO command, everyone else just follows.
+      if (room.duo) {
+        const selfUid = accountRef.current?.userId ? String(accountRef.current.userId) : ''
+        const isHost = !room.creatorUid || room.creatorUid === selfUid
+        if (!isHost)
+          throw new Error(t('party.onlyTheHostCanChangeTheTrackHere'))
+        // Starting a playlist replaces the room's shared list; the state machine
+        // reports the list first and the track change right after, which is the
+        // order the official client uses.
+        if (collectionIds && collectionIds.length > 1) {
+          duoOrder.current = collectionIds.map(String)
+          duoNextSongId.current = nextInOrder(duoOrder.current, song.id)
+        }
+        await sendDuoCommand('GOTO', {
+          targetSongId: song.id,
+          playStatus: 'PLAY',
+          progress: 0,
+        })
+        if (epoch !== generation.current) return
+        if (playbackRef.current) {
+          const next = {
+            ...playbackRef.current,
+            song: { songId: song.id, songBizId: song.id, songRcmdUid: '0' },
+            playedTime: 0,
+            sampledAt: performance.now(),
+            duration: song.duration || playbackRef.current.duration,
+          }
+          playbackRef.current = next
+          setRoomPlayback(next)
+        }
+        setNotice(t('party.theRoomSwitchedTo', { name: song.name }))
+        await observe()
+        return
+      }
+      const body = await api('multiAdd', { roomId: room.roomId, songId: song.id })
       if (epoch !== generation.current) return
       applyPlayback(body.data?.roomSongInfo, (at + performance.now()) / 2, epoch)
       setNotice(t('party.recommendedToTheRoom', { name: song.name }))
@@ -1051,6 +1358,14 @@ export function useParty() {
     const target = roomRef.current
     const song = playbackRef.current?.song
     if (!target || !song) return
+    // Duo rooms advance with the official NEXT command: the room resolves the
+    // destination from its own shared list.
+    if (target.duo) {
+      await sendDuoCommand('NEXT')
+      setNotice(t('party.theRoomAcceptedYourSkipRequest'))
+      await observe()
+      return
+    }
     const epoch = generation.current
     const at = performance.now()
     const body = await api('multiNext', {
@@ -1063,10 +1378,21 @@ export function useParty() {
     setNotice(t('party.theRoomAcceptedYourSkipRequest'))
     await observe()
   }
+  /** Steps to the previous track in a duo room, through the room's own command. */
+  async function previousSong() {
+    const target = roomRef.current
+    if (!target?.duo) return
+    if (!playbackRef.current?.song?.songId) return
+    await sendDuoCommand('PREVIOUS')
+    setNotice(t('party.theRoomAcceptedYourSkipRequest'))
+    await observe()
+  }
   async function recommendOperation(method: 'multiRemove' | 'multiUp', entry: RoomQueueEntry) {
     const target = roomRef.current,
       epoch = generation.current
     if (!target) throw new Error(t('party.joinARoomFirst'))
+    // Duo rooms share the host's playlist; there is no per-listener queue to vote on.
+    if (target.duo) throw new Error(t('party.duoRoomsHaveNoSharedQueue'))
     await api(method, { roomId: target.roomId, songId: entry.songId, bizId: entry.songBizId })
     if (epoch !== generation.current) return
     setQueueRevision((value) => value + 1)
@@ -1090,6 +1416,8 @@ export function useParty() {
       song.songBizId !== roomPlayback?.song?.songBizId
     )
       return
+    // Multi-match rooms carry a shared like counter; duo rooms do not.
+    if (target.duo) throw new Error(t('party.duoRoomsHaveNoSharedQueue'))
     const countBeforeLike = Math.max(roomReaction.count, playbackRef.current?.likeCount || 0)
     await api('multiLike', { roomId: target.roomId, songId: song.songId, bizId: song.songBizId })
     if (epoch !== generation.current || playbackRef.current?.song?.songBizId !== song.songBizId)
@@ -1113,6 +1441,17 @@ export function useParty() {
     }
     if (!current) return
     if (roomRef.current) {
+      // Duo rooms broadcast the change so the other end follows.
+      if (roomRef.current.duo) {
+        const resuming = audio.current!.paused
+        await sendDuoCommand(resuming ? 'PLAY' : 'PAUSE', {
+          playStatus: resuming ? 'PLAY' : 'PAUSE',
+          progress: audio.current!.currentTime * 1000,
+        })
+        if (resuming) await syncPlayer.current?.setListening(true)
+        else await syncPlayer.current?.setListening(false)
+        return
+      }
       await syncPlayer.current?.setListening(audio.current!.paused)
       return
     }
@@ -1121,9 +1460,125 @@ export function useParty() {
       else await audio.current!.play()
     } else audio.current!.pause()
   }
+  /**
+   * Reports what plays here to the room. The state machine decides which report
+   * is due — a track switch, a pause, or a position change — and remembers the
+   * sequence number so the room's own echo is not mistaken for news.
+   */
+  async function reportDuo(
+    next: { playing: boolean; progress: number; song?: string },
+    seek = false,
+  ) {
+    const room = roomRef.current
+    const machine = duoRoom.current
+    if (!room || !room.duo || !machine) return false
+    const song = next.song ?? playbackRef.current?.song?.songId
+    if (!song) return false
+    const selfUid = accountRef.current?.userId ? String(accountRef.current.userId) : ''
+    const peer = memberDirectory.current.find((m) => m.uid && m.uid !== selfUid)
+    const reports = machine.report(
+      { song: String(song), playing: next.playing, progress: Math.max(0, Math.round(next.progress)) },
+      seek,
+      duoOrder.current,
+      duoPlayMode.current,
+    )
+    for (const report of reports) {
+      if (report.path.endsWith('/play/command/report')) {
+        // The bridge wraps this in commandInfo itself, so unwrap the report's
+        // own envelope and hand it the plain fields.
+        const info = JSON.parse(String(report.body.commandInfo))
+        // The bridge validates every argument as a non-empty string.
+        await api('duoCommand', {
+          roomId: String(report.body.roomId),
+          commandType: String(info.commandType),
+          targetSongId: String(info.targetSongId),
+          formerSongId: String(info.formerSongId ?? '-1'),
+          clientSeq: String(info.clientSeq),
+          playStatus: String(info.playStatus),
+          progress: String(info.progress ?? 0),
+          ...(peer?.uid ? { anotherUid: String(peer.uid) } : {}),
+        })
+      } else if (report.path.endsWith('/sync/list/command/report')) {
+        const param = JSON.parse(String(report.body.playlistParam))
+        await api('duoSyncList', {
+          roomId: String(report.body.roomId),
+          commandType: String(param.commandType),
+          userId: String(selfUid),
+          version: String(param.version?.[0]?.version ?? 1),
+          displayList: param.displayList,
+          randomList: param.randomList,
+        })
+      }
+    }
+    return true
+  }
+
+  /** Convenience wrappers for the three things a listener can do. */
+  async function sendDuoCommand(
+    commandType: 'PLAY' | 'PAUSE' | 'GOTO' | 'seek' | 'NEXT' | 'PREVIOUS',
+    extra?: { progress?: number; targetSongId?: string; playStatus?: 'PLAY' | 'PAUSE' },
+  ) {
+    if (!roomRef.current?.duo) return false
+    // Measured against the live room: only GOTO actually changes the track.
+    // NEXT is accepted by the server but merely resets progress to 0, and
+    // PREVIOUS behaves the same way — the official 2.9.7 client only uses them
+    // for its listening-time statistics.
+    if (commandType === 'NEXT' || commandType === 'PREVIOUS') {
+      const order = duoOrder.current
+      const current = playbackRef.current?.song?.songId
+      if (!order.length || !current) return false
+      const at = order.indexOf(String(current))
+      const target =
+        commandType === 'NEXT'
+          ? order[at < 0 || at + 1 >= order.length ? 0 : at + 1]
+          : order[at <= 0 ? order.length - 1 : at - 1]
+      if (!target) return false
+      return sendDuoCommand('GOTO', {
+        targetSongId: target,
+        playStatus: 'PLAY',
+        progress: 0,
+      })
+    }
+    const playing = (extra?.playStatus ?? (commandType === 'PAUSE' ? 'PAUSE' : 'PLAY')) === 'PLAY'
+    const progress = extra?.progress ?? positionRef.current
+    const machine = duoRoom.current
+    // A track switch is a request the room must carry out; a seek is something
+    // already done locally and only reported.
+    if (commandType === 'GOTO' && extra?.targetSongId && machine) {
+      const current = playbackRef.current?.song?.songId ?? extra.targetSongId
+      const report = machine.requestGoto(String(extra.targetSongId), {
+        song: String(current),
+        playing,
+        progress: Math.round(progress),
+      })
+      const info = JSON.parse(String(report.body.commandInfo))
+      const selfUid = accountRef.current?.userId ? String(accountRef.current.userId) : ''
+      const peer = memberDirectory.current.find((m) => m.uid && m.uid !== selfUid)
+      await api('duoCommand', {
+        roomId: String(report.body.roomId),
+        commandType: String(info.commandType),
+        targetSongId: String(info.targetSongId),
+        formerSongId: String(info.formerSongId),
+        clientSeq: String(info.clientSeq),
+        playStatus: String(info.playStatus),
+        progress: String(info.progress),
+        ...(peer?.uid ? { anotherUid: String(peer.uid) } : {}),
+      })
+      return true
+    }
+    return reportDuo({ playing, progress, song: extra?.targetSongId }, commandType === 'seek')
+  }
+
   async function pauseForMedia() {
-    if (roomRef.current) await syncPlayer.current?.setListening(false)
-    else audio.current?.pause()
+    if (roomRef.current) {
+      if (roomRef.current.duo) {
+        await sendDuoCommand('PAUSE', {
+          playStatus: 'PAUSE',
+          progress: audio.current?.currentTime ? audio.current.currentTime * 1000 : 0,
+        })
+      }
+      await syncPlayer.current?.setListening(false)
+    } else audio.current?.pause()
   }
   async function seek(progress: number) {
     if (syncPlayer.current?.auditioning) {
@@ -1131,7 +1586,34 @@ export function useParty() {
       setPosition(audio.current!.currentTime * 1000)
       return
     }
-    if (roomRef.current) throw new Error(t('party.playbackPositionIsControlledByTheRoom'))
+    if (roomRef.current) {
+      if (!roomRef.current.duo)
+        throw new Error(t('party.playbackPositionIsControlledByTheRoom'))
+      // Apply locally first: the drag must feel instant, and the round trip to
+      // the room must not be able to paint an intermediate position.
+      if (playbackRef.current) {
+        const next = {
+          ...playbackRef.current,
+          playedTime: progress,
+          sampledAt: performance.now(),
+        }
+        playbackRef.current = next
+        setRoomPlayback(next)
+      }
+      if (current && audio.current) {
+        audio.current.currentTime = progress / 1000
+        setPosition(progress)
+      }
+      // Hold the local position for a moment. The answer that comes back still
+      // describes the state before this drag, so applying it straight away is
+      // what made the rail flicker.
+      seekGuard.current = performance.now()
+      await sendDuoCommand('seek', {
+        progress,
+        playStatus: audio.current?.paused ? 'PAUSE' : 'PLAY',
+      })
+      return
+    }
     if (current) {
       audio.current!.currentTime = progress / 1000
       setPosition(progress)
@@ -1182,10 +1664,19 @@ export function useParty() {
     onPause: () => setPlaying(false),
     onEnded: () => {
       setPlaying(false)
-      if (roomRef.current) {
+      const room = roomRef.current
+      if (room) {
         const previewEnded = syncPlayer.current?.auditioning
         syncPlayer.current?.ended().catch((e) => setError(e.message))
-        if (!previewEnded) transition.current?.ended()
+        if (!previewEnded) {
+          // Duo rooms have no server-side autoplay: the host advances, guests follow.
+          const selfUid = accountRef.current?.userId ? String(accountRef.current.userId) : ''
+          const isHost = !room.creatorUid || room.creatorUid === selfUid
+          if (room.duo && isHost) {
+            sendDuoCommand('NEXT').catch((e) => setError(e.message))
+          }
+          transition.current?.ended()
+        }
       } else nextLocal(1, true).catch((e) => setError(e.message))
     },
     onError: () => {
@@ -1257,6 +1748,9 @@ export function useParty() {
     roomPlayback,
     roomReaction,
     queueRevision,
+    previousSong,
+    /** Duo rooms: the shared playlist, read from sync/playlist/get. */
+    duoQueue,
     recommendOperation,
     likeRoomSong,
     songs,

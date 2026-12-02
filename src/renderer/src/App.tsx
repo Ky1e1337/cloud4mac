@@ -16,6 +16,8 @@ import type { MultiInvitation, Song, Conversation } from '../../shared/types'
 import type { PanelId } from '../../shared/panels'
 import { invitation } from '../../shared/protocol'
 import { useParty } from './useParty'
+import { ProfilePanel } from './ProfilePanel'
+import { CommentsPanel } from './CommentsPanel'
 import { useLibrary } from './useLibrary'
 import { useRecentTracks } from './useRecentTracks'
 import { useRoomChat } from './useRoomChat'
@@ -321,6 +323,11 @@ export function App({
     uid,
     library,
     room: !!p.room,
+    duoRoom: !!p.room?.duo,
+    // Duo hosts can still start a whole playlist for the room; guests cannot.
+    canStartPlaylist:
+      !!p.room?.duo &&
+      (!p.room.creatorUid || p.room.creatorUid === String(p.account?.userId ?? '')),
     currentId: p.current?.id,
     busy: !!p.busy,
     onPlay,
@@ -378,6 +385,18 @@ export function App({
         )
       case 'created':
         return <LibraryPanel key={uid} {...browser} createdOnly />
+      case 'profile':
+        return uid ? (
+          <ProfilePanel uid={uid} onPlay={onPlay} openPlaylists={() => open('library')} />
+        ) : (
+          <div className="empty">
+            <Headphones size={26} />
+            <strong>{t('profile.loginRequired')}</strong>
+            <button className="secondary" onClick={() => open('login')}>
+              {t('common.signInWithQrCode')}
+            </button>
+          </div>
+        )
       case 'recent':
         return recentIds.length ? (
           <LibraryPanel
@@ -413,6 +432,8 @@ export function App({
             category={id === 'search' ? 'library' : id}
           />
         )
+      case 'comments':
+        return <CommentsPanel song={p.current} selfUid={uid ?? undefined} />
       case 'queue':
         return (
           <QueueDrawer
@@ -846,6 +867,8 @@ export function App({
           }
           chatUnread={chat.unread}
           onChat={() => (drawer === 'chat' ? dismissDrawer() : open('chat'))}
+          commentsOpen={drawer === 'comments'}
+          onComments={() => (drawer === 'comments' ? dismissDrawer() : open('comments'))}
         />
       </div>
       {!dialog && noticeKey && inbox.notificationInbox.length > 0 && (

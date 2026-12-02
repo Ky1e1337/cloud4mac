@@ -5,7 +5,12 @@
 // roomId=chatRoomId, appType=6).  LTMultiUserChangeMsg arrives as a custom chatroom
 // message whose `custom` JSON contains serverExt.type=30005.
 import { createRequire } from 'node:module'
-import { parseLtMemberUpdate, type LtMemberUpdate } from '../shared/lt-members'
+import {
+  parseLtMemberUpdate,
+  parseLtPlayCommand,
+  type LtMemberUpdate,
+  type LtPlayCommand,
+} from '../shared/lt-members'
 
 const APP_KEY = '3a6a3e48f6854dfa4e4464f3bdaec3b4'
 const FALLBACK_ADDRESSES = ['chatwl01.yunxinfw.com:443', 'chatwl02.yunxinfw.com:443']
@@ -16,6 +21,8 @@ export interface LtChatroomOptions {
   account: string
   token: string
   onUpdate: (update: LtMemberUpdate) => void
+  /** A playback command another listener sent, delivered as it happens. */
+  onCommand?: (command: LtPlayCommand) => void
   onStatus?: (status: string, data?: unknown) => void
   onDebug?: (raw: unknown, type: unknown) => void
 }
@@ -69,7 +76,7 @@ export class LtChatroom {
   }
 
   private start(Chatroom: any) {
-    const { chatroomId, account, token, onUpdate, onStatus, onDebug } = this.options
+    const { chatroomId, account, token, onUpdate, onCommand, onStatus, onDebug } = this.options
     let connected = false
     let settled = false
     const timer = setTimeout(() => {
@@ -121,7 +128,12 @@ export class LtChatroom {
               if (update) {
                 onStatus?.('members', { count: update.members.length, version: update.version })
                 onUpdate(update)
+                continue
               }
+              // Playback commands arrive on the same channel and are otherwise
+              // only visible through the 2-second poll. Delivery here is instant.
+              const command = parseLtPlayCommand(raw)
+              if (command) onCommand?.(command)
             } catch {}
           }
         },

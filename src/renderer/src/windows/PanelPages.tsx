@@ -13,10 +13,12 @@ import {
   LogIn,
   Mail,
   MessageCircle,
+  MessageSquare,
   Music2,
   Search,
   Settings2,
   SlidersHorizontal,
+  UserRound,
 } from 'lucide-react'
 import type { PanelId } from '../../../shared/panels'
 import { roomTypeLabel } from '../../../shared/multiplayer'
@@ -34,6 +36,8 @@ const directoryItems = () =>
     ['library', t('common.library'), Library],
     ['room', t('common.listenTogether'), Headphones],
     ['chat', t('common.roomChat'), MessageCircle],
+    ['comments', t('common.comments'), MessageSquare],
+    ['profile', t('profile.title'), UserRound],
     ['private', t('common.messages'), Mail],
     ['settings', t('common.settings'), Settings2],
   ] as const
@@ -43,6 +47,8 @@ export const panelTitle = (id: PanelId) =>
     {
       windows: t('common.allFeatures'),
       recent: t('common.recentlyPlayed'),
+      profile: t('profile.title'),
+      comments: t('common.comments'),
       created: t('panelPages.myPlaylists'),
       liked: t('common.likedSongs'),
       albums: t('common.savedAlbums'),

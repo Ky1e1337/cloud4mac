@@ -223,6 +223,7 @@ button.song-album:hover,
 .adaptive-shell .playhead input::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 99px;
+  transition: height 120ms ease;
   background: linear-gradient(
     to right,
     var(--mp-primary) var(--played),
@@ -236,10 +237,39 @@ button.song-album:hover,
   margin-top: -3px;
   border-radius: 50%;
   background: var(--mp-primary);
+  box-shadow: 0 0 0 0 color-mix(in oklab, var(--mp-primary) 45%, transparent);
   opacity: 0;
+  transition:
+    opacity 140ms ease,
+    scale 140ms ease,
+    box-shadow 220ms ease;
 }
-.adaptive-shell .playhead input:enabled:is(:hover, :focus-visible, :active)::-webkit-slider-thumb {
+.adaptive-shell .playhead input:enabled:is(:hover, :focus-visible, :active)::-webkit-slider-thumb,
+.adaptive-shell .playhead[data-scrubbing] input::-webkit-slider-thumb {
   opacity: 1;
+}
+/* Dragging thickens the rail so the grab point is obvious. */
+.adaptive-shell .playhead[data-scrubbing] input::-webkit-slider-runnable-track {
+  height: 6px;
+}
+.adaptive-shell .playhead[data-scrubbing] input::-webkit-slider-thumb {
+  width: 13px;
+  height: 13px;
+  margin-top: -3.5px;
+  box-shadow: 0 0 0 6px color-mix(in oklab, var(--mp-primary) 22%, transparent);
+}
+/* A command is in flight: pulse the thumb so the wait is visible. */
+.adaptive-shell .playhead[data-pending] input::-webkit-slider-thumb {
+  animation: playhead-pending 900ms ease-in-out infinite;
+}
+@keyframes playhead-pending {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--mp-primary) 40%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 8px color-mix(in oklab, var(--mp-primary) 0%, transparent);
+  }
 }
 .scrub-hint {
   position: absolute;
@@ -251,9 +281,27 @@ button.song-album:hover,
   background: --skin-fill(var(--mp-surface-drawer));
   border: 1px solid var(--mp-border-strong);
   color: var(--mp-text-primary);
-  padding: 3px 6px;
+  padding: 3px 7px;
   font-size: 11px;
-  border-radius: 5px;
+  font-variant-numeric: tabular-nums;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px #00000059;
+  animation: scrub-hint-in 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes scrub-hint-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+.playhead[data-scrubbing] .scrub-hint {
+  border-color: color-mix(in oklab, var(--mp-primary) 55%, transparent);
+  color: var(--mp-primary);
+  font-weight: 600;
 }
 .adaptive-shell {
   --player-bar-height: 66px;

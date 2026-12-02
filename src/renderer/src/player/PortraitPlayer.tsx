@@ -14,6 +14,7 @@ import {
   Headphones,
   Heart,
   ListOrdered,
+  MessageSquare,
   Repeat2,
   Repeat1,
   Pause,
@@ -36,15 +37,21 @@ type Party = ReturnType<typeof useParty>
 const time = (ms: number) =>
   `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
 
+/**
+ * Where the rail should point.
+ *
+ * The element that is actually making sound is the authority: `p.position` comes
+ * from the audio element's own timeupdate. The room's timeline is only a fallback
+ * for the moment before local audio is ready, because `targetPosition` clamps to
+ * `duration - 100` and a stale sample would otherwise pin the rail to the end of
+ * the track while the song is still playing.
+ */
 export function useDisplayedPosition(p: Party) {
-  const [, tick] = useState(0)
   const room = p.roomPlayback
-  useEffect(() => {
-    if (!room?.song || p.auditioning || p.playing) return
-    const timer = setInterval(() => tick((n) => n + 1), 500)
-    return () => clearInterval(timer)
-  }, [!!room?.song, p.auditioning, p.playing])
-  return room?.song && !p.auditioning ? targetPosition(room, performance.now()) : p.position
+  if (p.auditioning) return p.position
+  if (p.position > 0) return p.position
+  if (!room?.song) return p.position
+  return p.playing ? targetPosition(room, performance.now()) : room.playedTime
 }
 
 export function Playhead({
@@ -58,7 +65,11 @@ export function Playhead({
 }) {
   const duration =
     (p.room && !p.auditioning ? p.roomPlayback?.duration : 0) || p.current?.duration || 0
-  const disabled = !duration || !p.current || !!p.busy || (!!p.room && !p.auditioning)
+  // Duo rooms accept seek commands, so the rail stays live there. Multi-match
+  // rooms still own the timeline server-side.
+  const canSeekInRoom = !!p.room?.duo
+  const disabled =
+    !duration || !p.current || !!p.busy || (!!p.room && !canSeekInRoom && !p.auditioning)
   const trackKey = [p.current?.id, p.room?.roomId, p.auditioning].join(':')
   const dragging = useRef<string | null>(null)
   const [hover, setHover] = useState<number | null>(null)
@@ -72,9 +83,13 @@ export function Playhead({
     setPreview(null)
     if (!disabled) void act(t('portraitPlayer.seek'), () => p.seek(Number(raw)))
   }
+  const scrubbing = preview !== null
   return (
     <div
       className="playhead"
+      data-scrubbing={scrubbing || undefined}
+      data-seekable={!disabled || undefined}
+      data-pending={p.busy || undefined}
       style={{ '--played': (duration ? (100 * value) / duration : 0) + '%' } as CSSProperties}
     >
       <time>{duration ? time(value) : '–:––'}</time>
@@ -184,9 +199,19 @@ function Transport({ party: p, act }: TransportProps) {
       <IconButton
         className="icon-btn"
         label={p.auditioning ? t('common.replayPreview') : t('common.previous')}
-        disabled={(!p.auditioning && (!!p.room || !p.personalQueue.length)) || !!p.busy}
+        disabled={
+          (!p.auditioning &&
+            ((!!p.room && !p.room.duo) || (!p.room && !p.personalQueue.length))) ||
+          !!p.busy
+        }
         onClick={() =>
-          act(t('common.previous'), () => (p.auditioning ? p.seek(0) : p.nextLocal(-1)))
+          act(t('common.previous'), () =>
+            p.auditioning
+              ? p.seek(0)
+              : p.room?.duo
+                ? p.previousSong()
+                : p.nextLocal(-1),
+          )
         }
       >
         <SkipBack fill="currentColor" />
@@ -368,6 +393,8 @@ export function PlayerFooter({
   chatOpen,
   chatUnread,
   onChat,
+  commentsOpen,
+  onComments,
   act,
   ...actions
 }: PlayerProps & {
@@ -376,6 +403,8 @@ export function PlayerFooter({
   translation?: { enabled: boolean; toggle(): void }
   onLyrics(): void
   onChat(): void
+  onComments(): void
+  commentsOpen: boolean
   nowOpen: boolean
   lyricsOpen: boolean
   lyricsUnavailable: boolean
@@ -530,6 +559,15 @@ export function PlayerFooter({
             )}
           </IconButton>
         )}
+        <IconButton
+          className="icon-btn footer-comments"
+          label={t('common.comments')}
+          aria-expanded={commentsOpen}
+          disabled={!p.current}
+          onClick={onComments}
+        >
+          <MessageSquare />
+        </IconButton>
         <IconButton
           className="icon-btn footer-queue"
           label={t('common.playQueue')}

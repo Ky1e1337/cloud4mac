@@ -21,6 +21,14 @@ export const multiEndpoints = {
   multiLeave: '/api/listen/together/multi/match/exit',
   multiChatHistory: '/api/listen/together/multi/match/msg/history',
   multiChatSend: '/api/middle/im/chatroom/send',
+  // Classic two-person rooms run on a separate protocol from multi-match rooms.
+  // Same cookie, older endpoint family under /api/listen/together/*.
+  duoStatus: '/api/listen/together/status/get',
+  duoPlaylist: '/api/listen/together/sync/playlist/get',
+  duoCommand: '/api/listen/together/play/command/report',
+  duoSyncList: '/api/listen/together/sync/list/command/report',
+  duoHeartbeat: '/api/listen/together/heartbeat',
+  duoLeave: '/api/listen/together/end/v2',
 } as const
 export type MultiMethod = keyof typeof multiEndpoints
 export function multiPayload(method: MultiMethod, args: Record<string, unknown>, checkToken = '') {
@@ -45,7 +53,41 @@ export function multiPayload(method: MultiMethod, args: Record<string, unknown>,
     case 'multiPreview':
       return { roomId, inviterUid: args.inviterUid }
     case 'multiStatus':
+    case 'duoStatus':
       return {}
+    case 'duoHeartbeat':
+      return { roomId }
+    case 'duoPlaylist':
+      return { roomId }
+    case 'duoSyncList':
+      // Mirrors the bundled module: one JSON blob under playlistParam, and the
+      // version is a list of {userId, version} entries.
+      return {
+        roomId,
+        playlistParam: JSON.stringify({
+          commandType: String(args.commandType ?? 'REPLACE'),
+          version: [{ userId: String(args.userId ?? ''), version: Number(args.version) || 1 }],
+          anchorSongId: '',
+          anchorPosition: -1,
+          randomList: Array.isArray(args.randomList) ? args.randomList : [],
+          displayList: Array.isArray(args.displayList) ? args.displayList : [],
+        }),
+      }
+    case 'duoCommand':
+      // The server expects one JSON blob, not flat fields.
+      return {
+        roomId,
+        commandInfo: JSON.stringify({
+          commandType: String(args.commandType),
+          progress: Number(args.progress) || 0,
+          playStatus: String(args.playStatus ?? 'PLAY'),
+          formerSongId: args.formerSongId == null ? '-1' : String(args.formerSongId),
+          targetSongId: String(args.targetSongId),
+          clientSeq: Number(args.clientSeq) || 1,
+        }),
+      }
+    case 'duoLeave':
+      return { roomId }
     case 'multiChatHistory':
       return {
         roomId,
@@ -105,4 +147,5 @@ export const multiMutations = new Set([
   'multiUp',
   'multiLike',
   'multiRedHeart',
+  'duoLeave',
 ])

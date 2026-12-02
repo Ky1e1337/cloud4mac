@@ -1,9 +1,8 @@
 {
-  "name": "music-party",
-  "version": "0.13.1",
+  "name": "cloud4mac",
+  "version": "1.0.0",
   "license": "AGPL-3.0-only",
-  "private": true,
-  "description": "网易云官方多人一起听桌面客户端",
+  "description": "Cloud4Mac — 网易云音乐 macOS 客户端（含双人/多人一起听）",
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
@@ -47,8 +46,8 @@
     "vitest": "^5.0.2"
   },
   "build": {
-    "appId": "dev.music-party.desktop",
-    "productName": "Music Party",
+    "appId": "io.github.ky1e1337.cloud4mac",
+    "productName": "Cloud4Mac",
     "directories": {
       "output": "dist"
     },
@@ -87,8 +86,12 @@
     },
     "mac": {
       "target": [
-        "dmg"
-      ]
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.music",
+      "minimumSystemVersion": "12.0",
+      "icon": "build/icon.icns"
     },
     "publish": [
       {
@@ -98,22 +101,37 @@
         "releaseType": "release"
       }
     ],
-    "artifactName": "music-party-${version}-${os}-${arch}.${ext}",
+    "artifactName": "cloud4mac-${version}-${os}-${arch}.${ext}",
     "nsis": {
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true
+    },
+    "dmg": {
+      "title": "Cloud4Mac ${version}",
+      "contents": [
+        {
+          "x": 130,
+          "y": 220
+        },
+        {
+          "x": 410,
+          "y": 220,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
     }
   },
   "desktopName": "music-party.desktop",
   "author": {
-    "name": "tabidachinokaze",
-    "url": "https://github.com/tabidachinokaze"
+    "name": "Ky1e1337",
+    "note": "Derived from Music Party by tabidachinokaze (AGPL-3.0)"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/tabidachinokaze/music-party.git"
+    "url": "git+https://github.com/Ky1e1337/cloud4mac.git"
   },
   "homepage": "https://github.com/tabidachinokaze/music-party",
   "bugs": {

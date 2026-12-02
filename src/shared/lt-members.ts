@@ -97,3 +97,75 @@ export function parseLtMemberUpdate(content: unknown): LtMemberUpdate | null {
     return null
   }
 }
+
+/** Business type for a playback command inside a listen-together chatroom message. */
+export const LT_PLAY_COMMAND = 20000
+
+export interface LtPlayCommand {
+  commandType: string
+  song: string
+  playing: boolean
+  progress: number
+  serverTime: number
+  clientSeq: number
+  user: string
+}
+
+function findCommand(value: unknown, depth = 0): Record<string, unknown> | null {
+  if (depth > 4) return null
+  const obj = record(value)
+  if (!obj) return null
+  // The command carries a target song and a play status; nothing else does.
+  if (obj.targetSongId !== undefined && obj.playStatus !== undefined) return obj
+  for (const key of ['content', 'data', 'serverExt', 'remoteExtension']) {
+    const hit = findCommand(obj[key], depth + 1)
+    if (hit) return hit
+  }
+  return null
+}
+
+/**
+ * Decode an LTPlayCommand from a chatroom message.
+ *
+ * The official client parses `JSON.parse(msg).content`, dispatches on
+ * `content.type === 20000` (PLAY_COMMAND), and hands `content.content` to its
+ * playback state. Rather than depend on that exact nesting, this walks the few
+ * envelope shapes the SDK produces and stops at the object that actually looks
+ * like a command — unknown traffic still returns null.
+ */
+export function parseLtPlayCommand(content: unknown): LtPlayCommand | null {
+  try {
+    const envelope = record(content)
+    if (!envelope) return null
+    // Only accept the command business; another message must never be read as one.
+    const type = Number(envelope.type ?? record(envelope.serverExt)?.type)
+    if (Number.isFinite(type) && type !== LT_PLAY_COMMAND && type !== 30005) return null
+    const command = findCommand(envelope)
+    if (!command) return null
+    const song = uid(command.targetSongId)
+    const status = command.playStatus
+    if (!song || (status !== 'PLAY' && status !== 'PAUSE')) return null
+    const num = (value: unknown) => {
+      const n = Number(value)
+      return Number.isFinite(n) ? n : 0
+    }
+    return {
+      commandType: typeof command.commandType === 'string' ? command.commandType : 'GOTO',
+      song,
+      playing: status === 'PLAY',
+      progress: Math.max(0, num(command.progress)),
+      serverTime: num(command.serverSeq),
+      clientSeq: num(command.clientSeq),
+      // The account that issued it: the server stamps `userId` on the command,
+      // and the chatroom message itself carries `from` on top of it.
+      user:
+        uid(command.userId) ||
+        uid(command.uid) ||
+        uid(command.user) ||
+        uid(record(envelope)?.from) ||
+        '',
+    }
+  } catch {
+    return null
+  }
+}

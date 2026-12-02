@@ -11,7 +11,7 @@ import type {
 } from './desktop'
 import type { MediaRequest, MediaReply, MediaProgress } from './media'
 import type { PrivateNotificationBatch } from './private-notices'
-import type { LtMemberUpdate } from './lt-members'
+import type { LtMemberUpdate, LtPlayCommand } from './lt-members'
 import type { MiniNotice } from '../main/mini-notifications'
 import type { StickerImageRequest } from './sticker-actions'
 export type Method =
@@ -31,6 +31,8 @@ export type Method =
   | 'like'
   | 'lyrics'
   | 'artistSongs'
+  | 'comments'
+  | 'commentAdd'
   | 'multiPreview'
   | 'multiCreate'
   | 'multiJoin'
@@ -51,6 +53,12 @@ export type Method =
   | 'multiLeave'
   | 'multiChatHistory'
   | 'multiChatSend'
+  | 'duoStatus'
+  | 'duoPlaylist'
+  | 'duoCommand'
+  | 'duoSyncList'
+  | 'duoHeartbeat'
+  | 'duoLeave'
   | 'privateConversations'
   | 'privateHistory'
   | 'privateRead'
@@ -63,6 +71,11 @@ export type Method =
   | 'stickerCollect'
   | 'stickerRemove'
   | 'follows'
+  | 'userDetail'
+  | 'userRecord'
+  | 'userLevel'
+  | 'userFollows'
+  | 'userFolloweds'
 export interface Request {
   method: Method
   args?: Record<string, unknown>
@@ -114,6 +127,8 @@ export interface Bridge {
   privateNotifications(cursor?: number, session?: string): Promise<AccountNotifications>
   onPrivateNotifications(callback: (batch: AccountNotifications) => void): () => void
   onRoomMembers(callback: (update: LtMemberUpdate) => void): () => void
+  /** A playback command from the other side, pushed the instant it lands. */
+  onRoomCommand(callback: (command: LtPlayCommand) => void): () => void
   matchOpen(id: string): Promise<void>
   matchPoll(id: string): Promise<MiniNotice[]>
   matchClose(id?: string): Promise<void>
@@ -155,6 +170,8 @@ export interface Room {
   creatorName?: string
   inviterUid: string
   role: 'host' | 'guest' | 'unknown'
+  /** Classic two-person room: playback is driven with listen/together/play/command. */
+  duo?: boolean
   chatRoomId?: string | null
   roomBizType?: number | string | null
 }

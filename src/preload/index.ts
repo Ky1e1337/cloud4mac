@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { UpdateState } from '../shared/updates'
 import type { DesktopInfo, PlayerCommand, NavigationDirection } from '../shared/desktop'
 import type { Bridge, Trace, AccountNotifications } from '../shared/types'
-import type { LtMemberUpdate } from '../shared/lt-members'
+import type { LtMemberUpdate, LtPlayCommand } from '../shared/lt-members'
 import type { MediaProgress } from '../shared/media'
 const bridge: Bridge = {
   call: (request) => ipcRenderer.invoke('api', request),
@@ -25,6 +25,12 @@ const bridge: Bridge = {
       callback(batch)
     ipcRenderer.on('private-notifications', listener)
     return () => ipcRenderer.removeListener('private-notifications', listener)
+  },
+  onRoomCommand(callback: (command: LtPlayCommand) => void) {
+    const listener = (_event: Electron.IpcRendererEvent, command: LtPlayCommand) =>
+      callback(command)
+    ipcRenderer.on('room-command', listener)
+    return () => ipcRenderer.removeListener('room-command', listener)
   },
   onRoomMembers(callback) {
     const listener = (_event: Electron.IpcRendererEvent, update: LtMemberUpdate) => callback(update)

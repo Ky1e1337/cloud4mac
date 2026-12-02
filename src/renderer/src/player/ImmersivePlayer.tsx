@@ -1,6 +1,7 @@
 import { t } from '../../../shared/ui-language'
 import { MusicianNames } from '../MusicianNames'
 import { AlbumArtwork } from './AlbumArtwork'
+import { TogetherBadge, TogetherStage } from './TogetherStage'
 import { Lyrics, type useTrackLyrics } from '../Lyrics'
 import type { useParty } from '../useParty'
 
@@ -32,30 +33,32 @@ export function ImmersivePlayer({
   let activeIndex = -1
   while (lyrics.lines[activeIndex + 1]?.time <= position) activeIndex++
   const currentLine = focus === 'cover' ? lyrics.lines[activeIndex] : null
+  const artwork = vinyl ? (
+    <div className="turntable" aria-hidden="true">
+      <div className="turntable-plinth">
+        <div className="vinyl-disc">
+          <AlbumArtwork song={song} className="vinyl-label" />
+        </div>
+        <div className="tonearm" />
+      </div>
+    </div>
+  ) : (
+    <div className="playing-cover">
+      <AlbumArtwork song={song} className="sleeve" />
+    </div>
+  )
   return (
     <section
       className="immersive-player"
       aria-label={t('immersivePlayer.nowPlaying')}
       data-playing={p.playing}
       data-focus={focus}
+      data-together={!!p.room || undefined}
     >
       <div className="immersive-body">
         <div className="immersive-identity">
           <div className="immersive-art-frame">
-            {vinyl ? (
-              <div className="turntable" aria-hidden="true">
-                <div className="turntable-plinth">
-                  <div className="vinyl-disc">
-                    <AlbumArtwork song={song} className="vinyl-label" />
-                  </div>
-                  <div className="tonearm" />
-                </div>
-              </div>
-            ) : (
-              <div className="playing-cover">
-                <AlbumArtwork song={song} className="sleeve" />
-              </div>
-            )}
+            {p.room ? <TogetherStage party={p}>{artwork}</TogetherStage> : artwork}
           </div>
           <div className="immersive-song-info">
             <div className="immersive-song-heading">
@@ -64,6 +67,7 @@ export function ImmersivePlayer({
                 <small className="audition-label">{t('common.localPreview')}</small>
               )}
             </div>
+            <TogetherBadge party={p} />
             <div className="immersive-metadata">
               {song?.artist && (
                 <span>

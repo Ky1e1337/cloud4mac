@@ -211,6 +211,7 @@ async function startLtChatroom(chatroomId: string) {
     account: data.accId,
     token: data.token,
     onUpdate: (update) => process.parentPort?.postMessage({ type: 'room-members', update }),
+    onCommand: (command) => process.parentPort?.postMessage({ type: 'room-command', command }),
     onStatus: (status, detail) => {
       if (process.env.MUSIC_PARTY_IM_DEBUG === '1')
         process.parentPort?.postMessage({

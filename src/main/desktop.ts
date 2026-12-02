@@ -74,7 +74,7 @@ export class DesktopController {
       if (icon.isEmpty()) throw new Error('Tray icon missing')
       if (process.platform === 'darwin') icon.setTemplateImage(true)
       this.tray = new Tray(icon)
-      this.tray.setToolTip('Music Party')
+      this.tray.setToolTip('Cloud4Mac')
       this.tray.on('click', () => this.show())
       this.tray.on('double-click', () => this.show())
     } catch {
@@ -127,8 +127,8 @@ export class DesktopController {
     this.media = validateMediaState(value)
     this.tray?.setToolTip(
       this.media.title
-        ? `Music Party · ${this.media.title}${this.media.artist ? ` — ${this.media.artist}` : ''}`
-        : 'Music Party',
+        ? `Cloud4Mac · ${this.media.title}${this.media.artist ? ` — ${this.media.artist}` : ''}`
+        : 'Cloud4Mac',
     )
     this.refreshMenus()
   }
@@ -199,7 +199,7 @@ export class DesktopController {
     Menu.setApplicationMenu(
       Menu.buildFromTemplate([
         {
-          label: 'Music Party',
+          label: 'Cloud4Mac',
           submenu: [
             { id: 'desktop-show', label: t('desktop.showWindow'), click: () => this.show() },
             {

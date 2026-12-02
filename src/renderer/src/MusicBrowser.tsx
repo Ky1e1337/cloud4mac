@@ -56,6 +56,7 @@ export function SongRows({
   songs,
   ids,
   room,
+  duoRoom = false,
   currentId,
   busy,
   library,
@@ -71,6 +72,8 @@ export function SongRows({
   songs: Song[]
   ids?: string[]
   room: boolean
+  /** Duo rooms switch tracks through the host instead of queueing a recommendation. */
+  duoRoom?: boolean
   currentId?: string
   busy: boolean
   library: LibraryState
@@ -128,7 +131,9 @@ export function SongRows({
                       (song.id === currentId
                         ? t('musicBrowser.viewNowPlaying')
                         : room
-                          ? t('common.recommend')
+                          ? duoRoom
+                            ? t('musicBrowser.switchTrack')
+                            : t('common.recommend')
                           : t('common.play')) +
                       ' ' +
                       song.name
@@ -236,6 +241,8 @@ export function MusicBrowser({
   view,
   library,
   room,
+  duoRoom = false,
+  canStartPlaylist = false,
   currentId,
   busy,
   onPlay,
@@ -257,6 +264,9 @@ export function MusicBrowser({
   view: 'library' | 'albums' | 'liked' | 'search'
   library: LibraryState
   room: boolean
+  duoRoom?: boolean
+  /** A duo-room host may replace the room playlist from here. */
+  canStartPlaylist?: boolean
   currentId?: string
   busy: boolean
   onPlay(song: Song, ids?: string[]): void
@@ -692,7 +702,7 @@ export function MusicBrowser({
                   : ''}
               </p>
             </div>
-            {!room && (
+            {(!room || canStartPlaylist) && (
               <button
                 className="primary"
                 disabled={
@@ -708,7 +718,11 @@ export function MusicBrowser({
                 }
               >
                 <Play size={15} />
-                {filtering ? t('musicBrowser.playSearchResults') : t('musicBrowser.playAll')}
+                {filtering
+                  ? t('musicBrowser.playSearchResults')
+                  : room
+                    ? t('musicBrowser.playAllInRoom')
+                    : t('musicBrowser.playAll')}
               </button>
             )}
           </div>
@@ -734,6 +748,7 @@ export function MusicBrowser({
             songs={visibleSongs}
             ids={filtering ? visibleSongs.map((song) => song.id) : collection.ids}
             room={room}
+            duoRoom={duoRoom}
             currentId={currentId}
             busy={busy}
             library={library}

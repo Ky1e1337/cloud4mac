@@ -23,6 +23,19 @@
 
 房间动态展示的两个模块保留插件对活动类型、完整用户名和歌曲名的解析方式，由本项目的 React 组件渲染为纯文字动态行。
 
+## 双人一起听状态机
+
+`src/renderer/src/duo-room.ts` 及其测试 `tests/duo-room.test.ts` 翻译自
+[Enji](https://github.com/MCDFsteve/Enji) 的 `modules/enji/core/src/together.rs`，
+作者 MCDFSteve，`MIT` 许可。该实现是同协议下经过验证的参考客户端，本项目的翻译
+刻意保持其判定顺序与阈值（`CLOSE_ENOUGH = 2.0` 秒、`ECHO_WAIT = 10` 秒），
+并直接采用其自带测试用例来固定行为。MIT 许可文本见
+[licenses/enji-MIT.txt](licenses/enji-MIT.txt)。
+
+保留原版权声明，未对翻译后的代码附加额外限制。
+
+## 主许可证
+
 Music Party 的项目代码采用 `AGPL-3.0-only`。第三方依赖各自的许可和版权声明继续适用。[项目许可证](LICENSE)
 
 网易云信 Web SDK（`@yxim/nim-web-sdk`）用于接收房间实时更新。其 9.21.19 版本的 npm 包未声明 SDK 的许可证，随客户端再分发该 SDK 的授权尚待确认。[SDK 发布包](https://www.npmjs.com/package/@yxim/nim-web-sdk/v/9.21.19)

@@ -37,6 +37,8 @@ const endpoints: Record<Method, string> = {
   like: 'like',
   lyrics: 'lyric',
   artistSongs: 'artist_songs',
+  comments: 'comment_music',
+  commentAdd: 'comment',
   privateConversations: 'msg_private',
   privateHistory: 'msg_private_history',
   privateRead: 'api',
@@ -49,6 +51,11 @@ const endpoints: Record<Method, string> = {
   stickerCollect: 'api',
   stickerRemove: 'api',
   follows: 'user_follows',
+  userDetail: 'user_detail',
+  userRecord: 'user_record',
+  userLevel: 'user_level',
+  userFollows: 'user_follows',
+  userFolloweds: 'user_followeds',
   ...(Object.fromEntries(Object.keys(multiEndpoints).map((key) => [key, key])) as Record<
     keyof typeof multiEndpoints,
     string
@@ -67,6 +74,11 @@ const fields: Partial<Record<Method, string[]>> = {
   stickerCollect: ['emojiId', 'emojiGroupId'],
   stickerRemove: ['emojiIds'],
   follows: ['uid', 'offset'],
+  userDetail: ['uid'],
+  userRecord: ['uid', 'type'],
+  userLevel: [],
+  userFollows: ['uid', 'offset'],
+  userFolloweds: ['uid', 'offset'],
   qrCheck: ['key'],
   search: ['keywords', 'kind', 'offset'],
   song: ['ids'],
@@ -80,6 +92,8 @@ const fields: Partial<Record<Method, string[]>> = {
   like: ['id', 'value'],
   lyrics: ['id'],
   artistSongs: ['id', 'offset'],
+  comments: ['id', 'limit', 'offset', 'before'],
+  commentAdd: ['id', 'content', 't', 'type', 'commentId'],
   multiPreview: ['roomId', 'inviterUid'],
   multiJoin: ['roomId', 'inviterUid'],
   multiCreate: ['songId', 'allowStrangerMatch'],
@@ -98,6 +112,12 @@ const fields: Partial<Record<Method, string[]>> = {
   multiUp: ['roomId', 'songId', 'bizId'],
   multiLike: ['roomId', 'songId', 'bizId'],
   multiLeave: ['roomId'],
+  duoCommand: ['roomId', 'commandType', 'targetSongId', 'formerSongId', 'clientSeq', 'playStatus', 'progress', 'anotherUid'],
+  duoSyncList: ['roomId', 'commandType', 'userId', 'version', 'randomList', 'displayList'],
+  duoPlaylist: ['roomId'],
+  duoStatus: [],
+  duoHeartbeat: ['roomId'],
+  duoLeave: ['roomId'],
   multiAdd: ['roomId', 'songId'],
   multiNext: ['roomId', 'songId', 'bizId'],
 }
@@ -171,6 +191,23 @@ export function validate(request: Request): Record<string, unknown> {
         )
       continue
     }
+    if (
+      value === undefined &&
+      ['content', 'commentId', 't', 'type', 'anotherUid', 'formerSongId'].includes(key)
+    )
+      continue
+    // Array payloads are validated per-method below, not by the string rules.
+    if (key === 'displayList' || key === 'randomList') continue
+    if (key === 'content') {
+      if (
+        typeof value !== 'string' ||
+        !value.trim() ||
+        value.length > 140 ||
+        /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(value)
+      )
+        throw new Error(t('service.invalidCommentBody'))
+      continue
+    }
     if (key === 'requestId') {
       if (typeof value !== 'string' || !/^[0-9a-f-]{36}$/i.test(value))
         throw new Error(t('service.invalidMessageRequestId'))
@@ -184,6 +221,11 @@ export function validate(request: Request): Record<string, unknown> {
     if (key === 'before') {
       if (!Number.isSafeInteger(value) || Number(value) < 0)
         throw new Error(t('service.invalidMessagePaginationParameters'))
+      continue
+    }
+    if (key === 'limit') {
+      if (!Number.isSafeInteger(value) || Number(value) < 1 || Number(value) > 100)
+        throw new Error(t('service.invalidPaginationParameters'))
       continue
     }
     if (key === 'offset') {
@@ -223,6 +265,34 @@ export function validate(request: Request): Record<string, unknown> {
     !/^[1-9]\d{0,23}$/.test(String(args.songId))
   )
     throw new Error(t('service.chooseAFullLengthTrackToStartMatching'))
+  if (request.method === 'duoSyncList') {
+    if (!Array.isArray(args.displayList) || args.displayList.length > 500)
+      throw new Error(t('service.invalidPlaybackCommand'))
+    if (!args.displayList.every((id) => /^\d{1,24}$/.test(String(id))))
+      throw new Error(t('service.invalidPlaybackCommand'))
+  }
+  if (request.method === 'duoCommand') {
+    // The official client's command set is exactly these six:
+    // PLAY, PAUSE, PROGRESS, NEXT, PREVIOUS, GOTO.
+    if (
+      !['PLAY', 'PAUSE', 'PROGRESS', 'NEXT', 'PREVIOUS', 'GOTO', 'seek'].includes(
+        String(args.commandType),
+      )
+    )
+      throw new Error(t('service.invalidPlaybackCommand'))
+    if (!['PLAY', 'PAUSE'].includes(String(args.playStatus)))
+      throw new Error(t('service.invalidPlaybackCommand'))
+    if (!/^\d{1,24}$/.test(String(args.targetSongId)))
+      throw new Error(t('service.invalidPlaybackCommand'))
+  }
+  if (request.method === 'commentAdd') {
+    if (args.t !== '1' && args.t !== '0') throw new Error(t('service.invalidCommentBody'))
+    if (String(args.type) !== '0') throw new Error(t('service.invalidCommentBody'))
+    if (args.t === '0' && !/^\d{1,24}$/.test(String(args.commentId)))
+      throw new Error(t('service.invalidCommentBody'))
+    if (args.t === '1' && args.content === undefined)
+      throw new Error(t('service.invalidCommentBody'))
+  }
   if (
     request.method === 'playlistAdd' &&
     !['uid', 'playlistId', 'songId'].every((key) => /^[1-9]\d{0,23}$/.test(String(args[key])))

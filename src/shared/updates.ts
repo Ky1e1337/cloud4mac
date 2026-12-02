@@ -1,11 +1,14 @@
 import type { StaticMessageKey } from './ui-language'
 
 export type UpdateMessageKey = Extract<StaticMessageKey, `updates.${string}`>
-export const PROJECT_URL = 'https://github.com/tabidachinokaze/music-party'
+export const PROJECT_URL = 'https://github.com/Ky1e1337/cloud4mac'
 export const PROJECT_LINKS = {
   repository: PROJECT_URL,
   releases: `${PROJECT_URL}/releases`,
   issues: `${PROJECT_URL}/issues`,
+  /** The AGPL original this build is derived from. */
+  upstream: 'https://github.com/tabidachinokaze/music-party',
+  upstreamIssues: 'https://github.com/tabidachinokaze/music-party/issues',
 } as const
 export type ProjectLink = keyof typeof PROJECT_LINKS
 export type UpdatePhase =

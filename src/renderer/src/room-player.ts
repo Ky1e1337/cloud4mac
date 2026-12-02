@@ -82,12 +82,37 @@ export class RoomPlayer {
       return
     }
     this.listening = listening
-    if (!listening) this.audio.pause()
-    else if (this.state && this.loaded && this.endedKey !== this.loaded.key) {
-      this.align(true)
-      await this.audio.play()
+    if (!listening) {
+      // Remember where we stopped: a paused room does not move, so resuming must
+      // continue from here rather than from a position extrapolated through the
+      // pause.
+      this.pausedAt = Number.isFinite(this.audio.currentTime) ? this.audio.currentTime : null
+      this.audio.pause()
+      return
     }
+    if (!this.state || !this.loaded) return
+    if (this.endedKey === this.loaded.key) {
+      // The track ran to the end. Pressing play must restart it instead of
+      // silently doing nothing; the room position decides where from.
+      const seconds = Number.isFinite(this.audio.duration) ? this.audio.duration : 0
+      const wanted = targetPosition(this.state, this.now()) / 1000
+      const atEnd = seconds > 0 && wanted >= seconds - 0.5
+      this.audio.currentTime = atEnd ? 0 : Math.max(0, Math.min(wanted, Math.max(0, seconds - 0.1)))
+      this.endedKey = ''
+      this.pausedAt = null
+    } else if (this.pausedAt !== null) {
+      // Resume where the user stopped, capped so a stale value cannot seek past
+      // the end of the track.
+      const seconds = Number.isFinite(this.audio.duration) ? this.audio.duration : 0
+      this.audio.currentTime = seconds > 0 ? Math.min(this.pausedAt, Math.max(0, seconds - 0.1)) : this.pausedAt
+      this.pausedAt = null
+    } else {
+      this.align(true)
+    }
+    await this.audio.play()
   }
+  /** Where playback stopped, so resuming continues instead of extrapolating. */
+  private pausedAt: number | null = null
   private align(force = false) {
     if (this.auditioning || !this.state?.song || !this.listening || this.audio.readyState < 1)
       return
@@ -95,9 +120,15 @@ export class RoomPlayer {
     const bounded = Number.isFinite(this.audio.duration)
       ? Math.min(pos, Math.max(0, this.audio.duration - 0.1))
       : pos
-    if (force || this.state.forceSync || Math.abs(this.audio.currentTime - bounded) > 1.5)
-      this.audio.currentTime = bounded
+    // The room's progress is the value at the last command, so a refetch can be
+    // many seconds stale. Only correct a drift big enough to be a real desync;
+    // small gaps are the ordinary staleness of polling, not an error.
+    const drift = Math.abs(this.audio.currentTime - bounded)
+    const tolerance = this.driftTolerance
+    if (force || this.state.forceSync || drift > tolerance) this.audio.currentTime = bounded
   }
+  /** Set to a wider window for rooms whose timeline is a stale snapshot. */
+  driftTolerance = 1.5
   async apply(next: RoomPlayback): Promise<void> {
     if (!shouldAccept(this.state, next)) return
     this.state = next

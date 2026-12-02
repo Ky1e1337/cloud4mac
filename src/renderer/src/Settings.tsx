@@ -499,7 +499,7 @@ export function Settings({
                 onClick={() => window.together.openProject('repository')}
               >
                 <GitBranch size={16} />
-                tabidachinokaze/music-party
+                Ky1e1337/cloud4mac
               </button>
               <button className="secondary" onClick={() => window.together.openProject('issues')}>
                 <ExternalLink size={15} />
@@ -509,7 +509,7 @@ export function Settings({
           </div>
           <div className="settings-group settings-about">
             <div>
-              <h2>Music Party {party.version}</h2>
+              <h2>Cloud4Mac {party.version}</h2>
               <p>{t('settings.neteaseCloudMusicListenTogetherDesktopPreview')}</p>
               <small>{party.session}</small>
             </div>

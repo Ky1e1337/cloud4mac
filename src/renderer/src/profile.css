@@ -1,0 +1,443 @@
+/* Profile page: a hero built from the account's own banner, then listening stats
+   and the play-rank list. Colours come from the app theme so light and dark both work. */
+
+.profile-panel {
+  height: 100%;
+  overflow: auto;
+  padding: 0 clamp(16px, 2.4cqw, 32px) 40px;
+  scrollbar-gutter: stable;
+}
+
+.profile-loading,
+.profile-error {
+  display: grid;
+  place-items: center;
+  gap: 12px;
+  height: 100%;
+  color: var(--mp-text-secondary);
+  font-size: 13px;
+  text-align: center;
+}
+
+.profile-error strong {
+  color: var(--mp-text-primary);
+  font-size: 15px;
+}
+
+.profile-spinner {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in oklab, var(--mp-text-secondary) 35%, transparent);
+  border-top-color: var(--mp-primary);
+  animation: profile-spin 700ms linear infinite;
+}
+
+@keyframes profile-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+/* ---------- hero ---------- */
+
+.profile-hero {
+  position: relative;
+  margin: 0 calc(-1 * clamp(16px, 2.4cqw, 32px));
+  padding: clamp(20px, 3cqh, 36px) clamp(16px, 2.4cqw, 32px) clamp(18px, 2.6cqh, 30px);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.profile-hero-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(28px) saturate(1.05) brightness(0.72);
+  scale: 1.2;
+  z-index: -2;
+  opacity: 0.85;
+}
+
+.profile-hero-veil {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--mp-surface-1, #15131a) 62%, transparent) 0%,
+      color-mix(in oklab, var(--mp-surface-1, #15131a) 90%, transparent) 55%,
+      var(--mp-surface-1, #15131a) 100%
+    ),
+    linear-gradient(
+      100deg,
+      color-mix(in oklab, var(--mp-surface-1, #15131a) 55%, transparent) 0%,
+      transparent 60%
+    );
+}
+
+.profile-identity {
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(14px, 2cqw, 22px);
+}
+
+.profile-avatar.social-avatar {
+  width: clamp(72px, 11cqh, 104px);
+  height: clamp(72px, 11cqh, 104px);
+  flex: none;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 3px color-mix(in oklab, var(--mp-text-primary) 14%, transparent),
+    0 14px 32px #00000066;
+  font-size: 30px;
+}
+
+.profile-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.profile-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.profile-name-row h1 {
+  margin: 0;
+  font-size: clamp(20px, 3.2cqh, 28px);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--mp-text-primary);
+}
+
+/* Verified-artist badge: red pill with the NetEase Musician icon. */
+.profile-artist {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px 2px 4px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #ffe2e2;
+  background: color-mix(in oklab, var(--mp-primary) 30%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--mp-primary) 52%, transparent);
+}
+
+.profile-artist img {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.profile-artist-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-artist-tags li {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--mp-text-secondary);
+  background: color-mix(in oklab, var(--mp-text-primary) 7%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--mp-text-primary) 8%, transparent);
+}
+
+.profile-vip,
+.profile-level {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.profile-vip {
+  color: #ffd9a0;
+  background: color-mix(in oklab, #c9863a 40%, transparent);
+  box-shadow: inset 0 0 0 1px #ffcf8a4d;
+}
+
+.profile-level {
+  color: var(--mp-primary);
+  background: color-mix(in oklab, var(--mp-primary) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--mp-primary) 38%, transparent);
+}
+
+.profile-signature {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--mp-text-secondary);
+}
+
+.profile-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--mp-text-secondary);
+}
+
+.profile-stats li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.profile-stats strong {
+  font-size: 13px;
+  color: var(--mp-text-primary);
+}
+
+/* ---------- sections ---------- */
+
+.profile-section {
+  position: relative;
+  margin-top: clamp(18px, 2.4cqh, 28px);
+}
+
+/* The rank list sits on opaque ground so the hero art never fights the text. */
+.profile-section .profile-rank,
+.profile-section .profile-empty {
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--mp-surface-1, #15131a) 72%, transparent);
+}
+
+.profile-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.profile-section-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--mp-text-primary);
+}
+
+.profile-section-head h2 svg {
+  color: var(--mp-primary);
+}
+
+.profile-range {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--mp-surface-2, #2a2730) 70%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--mp-text-primary) 8%, transparent);
+}
+
+.profile-range button {
+  border: 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mp-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.profile-range button[aria-pressed='true'] {
+  background: var(--mp-primary);
+  color: #fff;
+}
+
+.profile-range button:not([aria-pressed='true']):hover {
+  color: var(--mp-text-primary);
+}
+
+/* ---------- rank list ---------- */
+
+.profile-rank {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-rank-row {
+  display: grid;
+  grid-template-columns: 26px 40px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  transition: background 130ms ease;
+}
+
+.profile-rank-row:hover,
+.profile-rank-row:focus-visible {
+  background: color-mix(in oklab, var(--mp-primary) 14%, var(--mp-hover-row, #ffffff10));
+  outline: none;
+}
+
+.profile-rank-index {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--mp-text-secondary);
+}
+
+.profile-rank.top .profile-rank-index {
+  color: var(--mp-primary);
+  font-weight: 650;
+}
+
+.profile-rank-row img,
+.profile-rank-art {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  color: var(--mp-text-secondary);
+  background: var(--mp-surface-2, #2a2730);
+}
+
+.profile-rank-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.profile-rank-copy strong {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mp-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-rank-copy small {
+  font-size: 11.5px;
+  color: var(--mp-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-rank-plays {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--mp-text-secondary);
+  white-space: nowrap;
+}
+
+.profile-rank-duration {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--mp-text-secondary);
+  white-space: nowrap;
+}
+
+.profile-more {
+  margin-top: 6px;
+}
+
+.profile-more summary {
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--mp-text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.profile-more summary:hover {
+  color: var(--mp-text-primary);
+  background: var(--mp-hover-row, #ffffff10);
+}
+
+.profile-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 22px 12px;
+  border-radius: 10px;
+  color: var(--mp-text-secondary);
+  font-size: 13px;
+  background: color-mix(in oklab, var(--mp-surface-2, #2a2730) 45%, transparent);
+}
+
+/* ---------- shortcuts ---------- */
+
+.profile-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.profile-shortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 13px 15px;
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--mp-surface-2, #2a2730) 62%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--mp-text-primary) 7%, transparent);
+  color: var(--mp-text-primary);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 140ms ease, translate 140ms ease;
+}
+
+.profile-shortcut:hover {
+  background: color-mix(in oklab, var(--mp-surface-2, #2a2730) 88%, transparent);
+  translate: 0 -1px;
+}
+
+.profile-shortcut svg {
+  color: var(--mp-primary);
+}
+
+@media (max-width: 620px) {
+  .profile-identity {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .profile-rank-row {
+    grid-template-columns: 22px 36px minmax(0, 1fr) auto;
+  }
+  .profile-rank-duration {
+    display: none;
+  }
+}

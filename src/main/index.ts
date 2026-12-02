@@ -13,7 +13,7 @@ import {
   systemPreferences,
   utilityProcess,
 } from 'electron'
-import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Reply, Request, Trace } from '../shared/types'
 import { SEND_METHODS } from '../shared/private-messages'
@@ -40,7 +40,32 @@ import { autoUpdater } from 'electron-updater'
 import { UpdateController } from './updates'
 import { PROJECT_LINKS, updateSupport, type ProjectLink } from '../shared/updates'
 
-app.setName('Music Party')
+app.setName('Cloud4Mac')
+
+/**
+ * Carry a previous install's data over on first launch under the new name.
+ * Renaming the app changes Electron's userData directory, which holds the saved
+ * session, settings and localStorage; without this the app would look signed out.
+ */
+function migrateLegacyUserData() {
+  if (process.env.MUSIC_PARTY_PROFILE) return
+  const current = app.getPath('userData')
+  const legacy = join(app.getPath('appData'), 'Music Party')
+  if (current === legacy) return
+  try {
+    // Electron creates the userData directory before this runs, so "does the
+    // directory exist" is always true. The real question is whether this install
+    // has a session of its own yet: Local State is written by Chromium on first
+    // boot and holds the cookie encryption key, so its absence means fresh.
+    if (existsSync(join(current, 'Local State'))) return
+    if (!existsSync(legacy)) return
+    mkdirSync(current, { recursive: true })
+    cpSync(legacy, current, { recursive: true, errorOnExist: false, force: false })
+  } catch {
+    // A failed migration must not stop the app from starting.
+  }
+}
+migrateLegacyUserData()
 // Chromium's native overlay scrollbars retain platform scrolling and hit testing.
 const enabledFeatures = app.commandLine.getSwitchValue('enable-features')
 app.commandLine.appendSwitch(
@@ -136,7 +161,7 @@ function startWorker() {
   mkdirSync(temp, { recursive: true, mode: 0o700 })
   const sessionFile = join(app.getPath('userData'), 'session.enc')
   child = utilityProcess.fork(join(__dirname, 'worker.js'), [], {
-    serviceName: 'Music Party API',
+    serviceName: 'Cloud4Mac API',
     stdio: 'ignore',
     env: {
       ...process.env,
@@ -159,6 +184,7 @@ function startWorker() {
     if (message.type === 'private-notifications')
       win?.webContents.send('private-notifications', message.batch)
     if (message.type === 'room-members') win?.webContents.send('room-members', message.update)
+    if (message.type === 'room-command') win?.webContents.send('room-command', message.command)
     if (message.type === 'im-debug') {
       const raw =
         typeof message.content === 'string' ? message.content : JSON.stringify(message.content)
@@ -297,7 +323,8 @@ app.whenReady().then(() => {
   autoUpdater.allowDowngrade = false
   autoUpdater.allowPrerelease = false
   autoUpdater.logger = null
-  autoUpdater.setFeedURL({ provider: 'github', owner: 'tabidachinokaze', repo: 'music-party' })
+  // Point at this fork: the upstream feed would offer Music Party builds.
+  autoUpdater.setFeedURL({ provider: 'github', owner: 'Ky1e1337', repo: 'cloud4mac' })
   const unsupported = updateSupport(app.isPackaged, process.platform, process.env.APPIMAGE)
   updates = new UpdateController(
     autoUpdater,
@@ -598,7 +625,7 @@ app.whenReady().then(() => {
       width: initial.width,
       height: initial.height,
       useContentSize: true,
-      title: 'Music Party',
+      title: 'Cloud4Mac',
       icon: join(app.getAppPath(), 'resources/icon.png'),
       backgroundColor: windowBackground(desktop!.info().resolvedTheme === 'dark'),
       frame: false,

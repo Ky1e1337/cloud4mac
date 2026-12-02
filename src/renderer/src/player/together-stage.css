@@ -1,0 +1,323 @@
+/* Shared-listening stage: participating avatars arc above the artwork while a slow
+   aura breathes behind it. Scoped to rooms, so normal playback is untouched. */
+
+.together-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-items: center;
+  align-items: center;
+  gap: clamp(10px, 2cqh, 20px);
+  container-type: size;
+}
+
+/* The glow behind the sleeve. Soft, slow, never in the way. */
+.together-stage-aura {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(108cqw, 108cqh);
+  aspect-ratio: 1;
+  translate: -50% -46%;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 50%, color-mix(in oklab, var(--mp-primary) 26%, transparent), transparent 62%),
+    radial-gradient(circle at 50% 50%, color-mix(in oklab, var(--mp-primary) 12%, transparent), transparent 82%);
+  filter: blur(18px);
+  opacity: 0.9;
+  animation: together-aura 9s ease-in-out infinite;
+}
+
+@keyframes together-aura {
+  0%,
+  100% {
+    scale: 0.96;
+    opacity: 0.72;
+  }
+  50% {
+    scale: 1.04;
+    opacity: 1;
+  }
+}
+
+/* Participants. Overlapping stack reads as one group rather than a list. */
+.together-stage-pair {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  z-index: 2;
+}
+
+/* A hairline arc tying the avatars together. */
+.together-stage-pair::before {
+  content: '';
+  position: absolute;
+  inset: 50% clamp(6px, 2cqw, 14px) auto;
+  height: 1px;
+  translate: 0 -50%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklab, var(--mp-primary) 55%, transparent),
+    transparent
+  );
+  opacity: 0.75;
+}
+
+.together-member {
+  --avatar: clamp(38px, 11.5cqh, 68px);
+  position: relative;
+  width: var(--avatar);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--mp-popup-fill, #1c1a22);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--mp-text-primary) 14%, transparent),
+    0 6px 16px #0000004d;
+  animation: together-join 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--join-index, 0) * 70ms);
+}
+
+.together-member + .together-member {
+  margin-left: clamp(-20px, -2.6cqw, -10px);
+}
+
+.together-member img,
+.together-member-fallback {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  font-size: calc(var(--avatar) * 0.42);
+  font-weight: 600;
+  color: var(--mp-text-primary);
+  background: var(--mp-surface-2, #2a2730);
+}
+
+/* The host wears the accent ring. */
+.together-member[data-host] {
+  box-shadow:
+    0 0 0 2px color-mix(in oklab, var(--mp-primary) 78%, transparent),
+    0 0 14px color-mix(in oklab, var(--mp-primary) 42%, transparent),
+    0 6px 16px #0000004d;
+  z-index: 1;
+}
+
+.together-member[data-self]:not([data-host]) {
+  box-shadow:
+    0 0 0 2px color-mix(in oklab, var(--mp-text-primary) 42%, transparent),
+    0 6px 16px #0000004d;
+}
+
+.together-member-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in oklab, var(--mp-primary) 34%, transparent);
+  opacity: 0;
+  animation: together-pulse 3.4s ease-out infinite;
+  animation-delay: calc(var(--join-index, 0) * 260ms);
+  pointer-events: none;
+}
+
+.together-member-more {
+  display: grid;
+  place-items: center;
+  font-size: calc(var(--avatar) * 0.36);
+  font-weight: 600;
+  color: var(--mp-text-secondary);
+  background: var(--mp-popup-fill, #1c1a22);
+  animation: none;
+}
+
+@keyframes together-join {
+  from {
+    opacity: 0;
+    scale: 0.72;
+    translate: 0 6px;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes together-pulse {
+  0% {
+    opacity: 0.7;
+    scale: 0.94;
+  }
+  70%,
+  100% {
+    opacity: 0;
+    scale: 1.22;
+  }
+}
+
+/* Artwork slot. Square, centred, never taller than the row it lives in. */
+.together-stage-cover {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: visible;
+  /* Lets the children size against this row instead of the whole stage. */
+  container-type: size;
+}
+
+.together-stage-cover > .playing-cover {
+  /* Same fit rule the art frame uses: never wider or taller than the slot. */
+  width: min(100%, 100cqh);
+  height: auto;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+
+.together-stage-cover > .turntable {
+  width: min(100%, 100cqh);
+  height: auto;
+}
+
+/* Covers keep their own radius/shadow but pick up a faint accent edge. */
+.together-stage-cover .playing-cover .sleeve {
+  box-shadow:
+    0 18px 44px #0b0912a8,
+    0 0 0 1px color-mix(in oklab, var(--mp-primary) 22%, transparent),
+    0 0 42px color-mix(in oklab, var(--mp-primary) 18%, transparent);
+}
+
+.together-stage-status {
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: calc(11.5px * var(--mp-font-scale, 1));
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--mp-text-secondary);
+  background: color-mix(in oklab, var(--mp-popup-fill, #1c1a22) 92%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--mp-primary) 26%, transparent),
+    0 2px 10px #00000059;
+  backdrop-filter: blur(12px);
+}
+
+.together-stage-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--mp-primary);
+  box-shadow: 0 0 8px var(--mp-primary);
+  animation: together-dot 2.2s ease-in-out infinite;
+}
+
+@keyframes together-dot {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Lyrics focus hides the artwork, so the stage collapses to a compact rail. */
+.together-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  font-size: calc(11px * var(--mp-font-scale, 1));
+  color: var(--mp-text-secondary);
+}
+
+.together-badge-stack {
+  display: inline-flex;
+  align-items: center;
+}
+
+.together-badge-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--mp-surface-2, #2a2730);
+  box-shadow: 0 0 0 1.5px var(--mp-popup-fill, #1c1a22);
+  font-style: normal;
+}
+
+.together-badge-avatar + .together-badge-avatar {
+  margin-left: -7px;
+}
+
+.together-badge-avatar[data-host] {
+  box-shadow:
+    0 0 0 1.5px var(--mp-popup-fill, #1c1a22),
+    0 0 0 2.5px color-mix(in oklab, var(--mp-primary) 70%, transparent);
+}
+
+.together-badge-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.together-badge-avatar i {
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--mp-text-primary);
+}
+
+/* Reduced motion: keep the composition, drop the movement. */
+.together-stage[data-reduced-motion] .together-stage-aura,
+.together-stage[data-reduced-motion] .together-member,
+.together-stage[data-reduced-motion] .together-member-ring,
+.together-stage[data-reduced-motion] .together-stage-dot {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .together-stage-aura,
+  .together-member,
+  .together-member-ring,
+  .together-stage-dot {
+    animation: none;
+  }
+}
+
+/* Very short stages: shrink the rail so the sleeve keeps room. */
+@container (max-height: 380px) {
+  .together-member {
+    --avatar: 28px;
+  }
+  .together-stage {
+    gap: 6px;
+  }
+  .together-stage-status {
+    display: none;
+  }
+}

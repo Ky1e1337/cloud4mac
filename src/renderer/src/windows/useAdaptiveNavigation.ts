@@ -33,7 +33,8 @@ const measure = () => (wide.matches ? 'wide' : medium.matches ? 'medium' : 'comp
 export type Layout = 'compact' | 'medium' | 'wide'
 const isDialog = (id: PanelId) =>
   ['windows', 'controls', 'login', 'add', 'confirm', 'match-song'].includes(id)
-const isDrawer = (id: PanelId) => ['queue', 'room', 'match', 'members', 'chat'].includes(id)
+const isDrawer = (id: PanelId) =>
+  ['queue', 'room', 'match', 'members', 'chat', 'comments'].includes(id)
 const lastBrowseKey = 'music-party.last-browse.v1'
 // 192px cover + three 24px gutters + a 330px lyric column. Browser zoom reflows both axes.
 const playbackColumns = window.matchMedia('(min-width: 594px) and (min-height: 480px)')
