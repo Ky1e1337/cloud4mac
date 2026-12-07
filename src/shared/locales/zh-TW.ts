@@ -433,6 +433,8 @@ export default {
   'common.preview': '試聽',
   'messageContent.recommend': '推歌',
   'musicBrowser.trackArtist': '歌曲 / 歌手',
+  'musicBrowser.songCount': '{count} 首歌曲',
+  'musicBrowser.albumCount': '{count} 張專輯',
   'musicBrowser.duration': '長度',
   'musicBrowser.currentTrack': '目前歌曲',
   'musicBrowser.viewNowPlaying': '檢視正在播放',

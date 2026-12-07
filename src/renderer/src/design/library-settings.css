@@ -1127,3 +1127,20 @@
   background: --skin-fill(var(--mp-surface-0));
   border: 1px solid var(--mp-border-strong);
 }
+
+/* An artist page should show the artist, not just a track list. */
+.music-browser .collection-summary.artist-summary > img {
+  border-radius: 50%;
+}
+
+.music-browser .artist-brief {
+  margin: 6px 0 4px;
+  font-size: calc(11px * var(--ui-font-scale, 1));
+  line-height: 1.55;
+  color: var(--mp-text-secondary);
+  /* Long biographies would push the track list off screen. */
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

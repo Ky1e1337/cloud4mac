@@ -508,6 +508,8 @@ export default {
   'common.preview': '試聴',
   'messageContent.recommend': 'リクエスト',
   'musicBrowser.trackArtist': '曲名／アーティスト',
+  'musicBrowser.songCount': '{count} 曲',
+  'musicBrowser.albumCount': '{count} 枚のアルバム',
   'musicBrowser.duration': '時間',
   'musicBrowser.currentTrack': '再生中の曲',
   'musicBrowser.viewNowPlaying': '再生画面を表示',

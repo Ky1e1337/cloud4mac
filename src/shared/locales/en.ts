@@ -511,6 +511,8 @@ export default {
   'common.preview': 'Preview',
   'messageContent.recommend': 'Recommend',
   'musicBrowser.trackArtist': 'Track / Artist',
+  'musicBrowser.songCount': '{count} songs',
+  'musicBrowser.albumCount': '{count} albums',
   'musicBrowser.duration': 'Duration',
   'musicBrowser.currentTrack': 'Current track',
   'musicBrowser.viewNowPlaying': 'View Now Playing',

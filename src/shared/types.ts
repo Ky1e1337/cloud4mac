@@ -31,6 +31,7 @@ export type Method =
   | 'like'
   | 'lyrics'
   | 'artistSongs'
+  | 'artistDetail'
   | 'comments'
   | 'commentAdd'
   | 'multiPreview'
@@ -137,6 +138,15 @@ export interface Bridge {
   leaveImChatroom(): Promise<void>
 }
 export type AccountNotifications = PrivateNotificationBatch & { accountUid: string }
+export interface ArtistProfile {
+  id: string
+  name: string
+  avatar: string
+  briefDesc: string
+  albumSize: number
+  musicSize: number
+}
+
 export interface MusicianCredit {
   name: string
   id?: string

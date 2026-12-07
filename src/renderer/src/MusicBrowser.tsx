@@ -14,7 +14,7 @@ import {
   RefreshCw,
   Search,
 } from 'lucide-react'
-import type { Album, Artist, Playlist, SearchKind, Song } from '../../shared/types'
+import type { Album, Artist, ArtistProfile, Playlist, SearchKind, Song } from '../../shared/types'
 import { toSong } from '../../shared/protocol'
 import { artistFrom, playlistFrom, readSearchPage, type ApiCall } from './music-data'
 import { useSongCollection, type useLibrary } from './useLibrary'
@@ -343,6 +343,42 @@ export function MusicBrowser({
         }
       : null,
   )
+  // An artist page is only useful as a page if it shows whose page it is: the
+  // list alone gave no face and no description, so the header looked like a
+  // nameless track dump.
+  const [artistProfile, setArtistProfile] = useState<ArtistProfile | null>(null)
+  const artistKey = source?.artistId || ''
+  useEffect(() => {
+    if (!artistKey) {
+      setArtistProfile(null)
+      return
+    }
+    let live = true
+    api('artistDetail', { id: artistKey })
+      .then((body: any) => {
+        if (!live) return
+        const raw = body?.artist ?? body?.data?.artist ?? null
+        if (!raw) {
+          setArtistProfile(null)
+          return
+        }
+        setArtistProfile({
+          id: String(raw.id ?? artistKey),
+          name: String(raw.name || ''),
+          avatar: String(raw.picUrl || raw.avatar || raw.img1v1Url || ''),
+          briefDesc: String(raw.briefDesc || raw.description || ''),
+          albumSize: Number(raw.albumSize) || 0,
+          musicSize: Number(raw.musicSize) || 0,
+        })
+      })
+      .catch(() => {
+        if (live) setArtistProfile(null)
+      })
+    return () => {
+      live = false
+    }
+  }, [artistKey])
+
   const effectiveSource =
     view === 'liked'
       ? !library.complete && !library.error
@@ -575,6 +611,8 @@ export function MusicBrowser({
   }
   const byline = source?.byline || collection.albumArtist
   const cover =
+    // A head shot beats a track's cover art when we know whose page this is.
+    (source?.artistId ? artistProfile?.avatar : '') ||
     source?.cover ||
     (view === 'liked' ? library.likedPlaylist?.cover : '') ||
     collection.songs[0]?.cover
@@ -672,7 +710,7 @@ export function MusicBrowser({
       {!onNavigation && <BrowserSearch navigation={navigation} />}
       {effectiveSource ? (
         <>
-          <div className="section-title collection-summary">
+          <div className={`section-title collection-summary${source?.artistId ? ' artist-summary' : ''}`}>
             {cover ? (
               <img alt="" src={cover} />
             ) : (
@@ -691,6 +729,19 @@ export function MusicBrowser({
                       : t('common.playlists')}
               </span>
               <h2>{effectiveSource.title}</h2>
+              {source?.artistId && artistProfile && (
+                <span className="collection-byline">
+                  {[
+                    artistProfile.musicSize ? t('musicBrowser.songCount', { count: artistProfile.musicSize }) : '',
+                    artistProfile.albumSize ? t('musicBrowser.albumCount', { count: artistProfile.albumSize }) : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              )}
+              {source?.artistId && artistProfile?.briefDesc && (
+                <p className="artist-brief">{artistProfile.briefDesc}</p>
+              )}
               {byline && <span className="collection-byline">{byline}</span>}
               <p>
                 {t('music.tracksLoaded', {

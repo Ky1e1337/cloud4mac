@@ -433,7 +433,9 @@ export function App({
           />
         )
       case 'comments':
-        return <CommentsPanel song={p.current} selfUid={uid ?? undefined} />
+        return (
+          <CommentsPanel song={p.current} selfUid={uid ?? undefined} onArtist={onArtist} />
+        )
       case 'queue':
         return (
           <QueueDrawer

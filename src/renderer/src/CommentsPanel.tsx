@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { t } from '../../shared/ui-language'
 import { Disc3, Flame, MessageCircle, Send, ThumbsUp, Trash2 } from 'lucide-react'
 import { UserAvatar } from './design/UserAvatar'
+import { MusicianNames } from './MusicianNames'
 import type { Song } from '../../shared/types'
 
 async function api(method: string, args?: Record<string, unknown>) {
@@ -135,9 +136,11 @@ function CommentRow({
 export function CommentsPanel({
   song,
   selfUid,
+  onArtist,
 }: {
   song: Song | null
   selfUid?: string
+  onArtist?(id: string, name: string): void
 }) {
   const [hot, setHot] = useState<Comment[]>([])
   const [list, setList] = useState<Comment[]>([])
@@ -309,7 +312,11 @@ export function CommentsPanel({
         <div>
           <strong>{song.name}</strong>
           <small>
-            {song.artist}
+            {onArtist ? (
+              <MusicianNames credits={song.artists} fallback={song.artist} onOpen={onArtist} />
+            ) : (
+              song.artist
+            )}
             {song.duration > 0 ? ` · ${clock(song.duration)}` : ''}
           </small>
         </div>
