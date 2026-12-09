@@ -1,4 +1,4 @@
-import { BrowserWindow, screen, shell } from 'electron'
+import { app, BrowserWindow, screen, shell } from 'electron'
 import { join } from 'node:path'
 import type { DesktopLyricState } from '../shared/desktop-lyrics'
 import { EMPTY_LYRIC_STATE } from '../shared/desktop-lyrics'
@@ -24,6 +24,34 @@ let saveTimer: NodeJS.Timeout | undefined
 let locked = false
 /** Cursor polling, active only while locked. */
 let cursorTimer: NodeJS.Timeout | undefined
+/**
+ * Level re-assertion loop.
+ *
+ * macOS demotes an always-on-top window whenever another app activates, and
+ * drops it out of a full-screen Space entirely. Nothing in the public API
+ * prevents that, so the level is re-applied on a timer — the same approach
+ * lx-music-desktop uses (`alwaysOnTopTools.startLoop`, 500 ms). Only the level
+ * is touched; `setVisibleOnAllWorkspaces` is deliberately not repeated, because
+ * re-applying it is what resets the full-screen auxiliary behaviour.
+ */
+let topTimer: NodeJS.Timeout | undefined
+
+function startTopLoop() {
+  stopTopLoop()
+  topTimer = setInterval(() => {
+    const win = lyricsWindow()
+    if (!win || !win.isVisible()) return
+    win.setAlwaysOnTop(true, 'screen-saver')
+  }, 500)
+  topTimer.unref?.()
+}
+
+function stopTopLoop() {
+  if (!topTimer) return
+  clearInterval(topTimer)
+  topTimer = undefined
+}
+
 /** Main-process subscribers, notified whenever the bar appears or goes away. */
 const listeners = new Set<(open: boolean) => void>()
 
@@ -154,6 +182,11 @@ export function createLyricsWindow(options: Options): BrowserWindow {
     alwaysOnTop: true,
     title: 'Cloud4Mac Lyrics',
     backgroundColor: '#00000000',
+    // The ONLY way a window can sit over another app's full-screen Space on
+    // macOS is to be an NSPanel. A plain NSWindow cannot join that Space at all.
+    // It costs the app its activation policy, which is why every show path also
+    // calls app.dock.show() to take the Dock tile and Cmd-Tab entry back.
+    ...(process.platform === 'darwin' ? { type: 'panel' as const } : {}),
     webPreferences: {
       preload: options.preload,
       contextIsolation: true,
@@ -192,8 +225,14 @@ export function createLyricsWindow(options: Options): BrowserWindow {
   lyricsWin.once('ready-to-show', () => {
     if (!lyricsWin || lyricsWin.isDestroyed()) return
     lyricsWin.showInactive()
-    // Showing inactive is not enough on every setup: take focus away so the
-    // window the user was in keeps it.
+    // Creating a second, non-activating window can make macOS reclassify the
+    // process as an accessory, which drops the Dock tile and Cmd-Tab entry.
+    // `app.dock.show()` is the only public API that asks for it back.
+    if (process.platform === 'darwin' && app.dock) void app.dock.show()
+    // The level set before the window existed does not always survive the
+    // accessory round trip, so ask again now that it is on screen.
+    lyricsWin.setAlwaysOnTop(true, 'screen-saver')
+    startTopLoop()
     lyricsWin.blur()
     lyricsWin.webContents.send('lyrics-state', latest)
     lyricsWin.webContents.send('lyrics-locked', locked)
@@ -202,6 +241,7 @@ export function createLyricsWindow(options: Options): BrowserWindow {
   })
   lyricsWin.on('closed', () => {
     lyricsWin = null
+    stopTopLoop()
     stopCursorWatch()
     announce(false)
   })
@@ -216,6 +256,9 @@ export function showLyricsWindow(options: Options) {
   const existing = lyricsWindow()
   if (existing) {
     existing.showInactive()
+    if (process.platform === 'darwin' && app.dock) void app.dock.show()
+    existing.setAlwaysOnTop(true, 'screen-saver')
+    startTopLoop()
     existing.blur()
     existing.webContents.send('lyrics-state', latest)
     existing.webContents.send('lyrics-locked', locked)
