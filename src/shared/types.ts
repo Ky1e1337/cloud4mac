@@ -79,6 +79,8 @@ export type Method =
   | 'follows'
   | 'userDetail'
   | 'userRecord'
+  | 'userEvents'
+  | 'artistAccount'
   | 'userLevel'
   | 'userFollows'
   | 'userFolloweds'

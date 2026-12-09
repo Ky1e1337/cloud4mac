@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { t } from '../../shared/ui-language'
 import { CalendarDays, Disc3, Flame, Heart, Mic2, Radio, UserPlus, Users } from 'lucide-react'
 import { UserAvatar } from './design/UserAvatar'
+import { ProfileEvents } from './ProfileEvents'
 import type { Song } from '../../shared/types'
 
 async function api(method: string, args?: Record<string, unknown>) {
@@ -369,6 +370,16 @@ export function ProfilePanel({
             )}
           </>
         )}
+      </section>
+
+      <section className="profile-section">
+        <div className="profile-section-head">
+          <h2>
+            <Radio size={16} aria-hidden="true" />
+            {t('profile.activity')}
+          </h2>
+        </div>
+        <ProfileEvents uid={profile.uid} />
       </section>
 
       <section className="profile-section">

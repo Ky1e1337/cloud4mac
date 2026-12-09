@@ -84,6 +84,7 @@ export function SongRows({
   onAddToPlaylist?(song: Song): void
   onAlbum?(song: Song): void
   onArtist(id: string, name: string): void
+  onUserProfile?(uid: string): void
   artistId?: string
   openCurrent?(): void
 }) {
@@ -257,6 +258,7 @@ export function MusicBrowser({
   onSource,
   onLogin,
   onSearch,
+  onUserProfile,
   onAdd,
   onNavigation,
 }: {
@@ -277,6 +279,7 @@ export function MusicBrowser({
   onLogin(): void
   onSearch(): void
   onAdd(song: Song): void
+  onUserProfile?(uid: string): void
   createdOnly?: boolean
   recentIds?: string[]
   compactHome?: boolean
@@ -757,6 +760,26 @@ export function MusicBrowser({
                   : ''}
               </p>
             </div>
+            {source?.artistId && artistProfile && onUserProfile && (
+              <button
+                className="secondary artist-profile-link"
+                title={t('musicBrowser.openUserProfile', { name: artistProfile.name })}
+                onClick={async () => {
+                  try {
+                    const body = await api('artistAccount', {
+                      id: source.artistId!,
+                      name: artistProfile.name,
+                    })
+                    const accountId = body?.accountId ? String(body.accountId) : ''
+                    if (accountId) onUserProfile(accountId)
+                  } catch {
+                    /* The artist simply has no linked account we can resolve. */
+                  }
+                }}
+              >
+                {t('musicBrowser.userProfile')}
+              </button>
+            )}
             {(!room || canStartPlaylist) && (
               <button
                 className="primary"

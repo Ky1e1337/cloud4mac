@@ -40,6 +40,8 @@ const endpoints: Record<Method, string> = {
   artistDetail: 'artist_detail',
   artistAlbums: 'artist_album',
   artistDynamic: 'artist_detail_dynamic',
+  userEvents: 'api',
+  artistAccount: 'api',
   artistVideo: 'artist_video',
   artistSimilar: 'simi_artist',
   comments: 'comment_music',
@@ -100,6 +102,8 @@ const fields: Partial<Record<Method, string[]>> = {
   artistDetail: ['id'],
   artistAlbums: ['id', 'offset'],
   artistDynamic: ['id'],
+  userEvents: ['uid', 'lasttime', 'limit'],
+  artistAccount: ['id', 'name'],
   artistVideo: ['id', 'cursor'],
   artistSimilar: ['id'],
   comments: ['id', 'limit', 'offset', 'before'],
@@ -729,6 +733,49 @@ export class ApiService {
         if (method === 'artistSongs') Object.assign(args, { limit: 100, order: 'hot' })
         if (method === 'artistAlbums') Object.assign(args, { limit: 50, total: true })
         if (method === 'artistVideo') Object.assign(args, { size: 12 })
+        // The bundled user_event module sends `time` while the endpoint wants
+        // `lasttime`, so post the body ourselves. Two traps worth knowing:
+        // the uri must start with /api/ (the weapi transport rewrites that
+        // prefix to /weapi/), and this protocol takes `lasttime` as a *string*
+        // cursor while `limit` must be a real number — any other mix is
+        // rejected before the request ever leaves the client.
+        if (method === 'userEvents') {
+          const uid = String(args.uid ?? '')
+          if (!/^[1-9]\d{0,23}$/.test(uid)) throw new Error(t('service.invalidTrackOrUserId'))
+          const answer = await invoke('api', {
+            uri: `/api/event/get/${uid}`,
+            data: {
+              lasttime: Number.isFinite(Number(args.lasttime)) ? Number(args.lasttime) : -1,
+              limit: Math.min(50, Math.max(1, Number(args.limit) || 20)),
+              getcounts: true,
+              total: false,
+              fromRN: 'true',
+            },
+            crypto: 'weapi',
+            cookie: this.cookie,
+            timeout: 12000,
+          })
+          return stripCredentials(answer.body)
+        }
+        // An artist is a user account too; the head-info endpoint omits the
+        // account id, so resolve it through the artist search by exact id.
+        if (method === 'artistAccount') {
+          const id = String(args.id ?? '')
+          const name = String(args.name ?? '').trim()
+          if (!name) return { accountId: null }
+          const found = await invoke('search', {
+            keywords: name,
+            type: 100,
+            limit: 30,
+            cookie: this.cookie,
+            timeout: 12000,
+          })
+          const rows = found.body?.result?.artists ?? []
+          const match = Array.isArray(rows)
+            ? rows.find((row: any) => String(row?.id) === id && row?.accountId)
+            : null
+          return { accountId: match ? String(match.accountId) : null }
+        }
         // Upstream like.js converts the string 'false'; passing a boolean there would incorrectly like a song.
         if (method === 'like') {
           args.like = args.value ? 'true' : 'false'

@@ -350,6 +350,7 @@ export function App({
     onSource: openSource,
     onLogin: () => login('library'),
     onSearch: () => open('search'),
+    onUserProfile,
     onAdd: add,
   }
   function body(id: PanelId) {
