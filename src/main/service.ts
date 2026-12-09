@@ -38,6 +38,10 @@ const endpoints: Record<Method, string> = {
   lyrics: 'lyric',
   artistSongs: 'artist_songs',
   artistDetail: 'artist_detail',
+  artistAlbums: 'artist_album',
+  artistDynamic: 'artist_detail_dynamic',
+  artistVideo: 'artist_video',
+  artistSimilar: 'simi_artist',
   comments: 'comment_music',
   commentAdd: 'comment',
   privateConversations: 'msg_private',
@@ -94,6 +98,10 @@ const fields: Partial<Record<Method, string[]>> = {
   lyrics: ['id'],
   artistSongs: ['id', 'offset'],
   artistDetail: ['id'],
+  artistAlbums: ['id', 'offset'],
+  artistDynamic: ['id'],
+  artistVideo: ['id', 'cursor'],
+  artistSimilar: ['id'],
   comments: ['id', 'limit', 'offset', 'before'],
   commentAdd: ['id', 'content', 't', 'type', 'commentId'],
   multiPreview: ['roomId', 'inviterUid'],
@@ -719,6 +727,8 @@ export class ApiService {
         }
         if (method === 'playlists' || method === 'albums') args.limit = 50
         if (method === 'artistSongs') Object.assign(args, { limit: 100, order: 'hot' })
+        if (method === 'artistAlbums') Object.assign(args, { limit: 50, total: true })
+        if (method === 'artistVideo') Object.assign(args, { size: 12 })
         // Upstream like.js converts the string 'false'; passing a boolean there would incorrectly like a song.
         if (method === 'like') {
           args.like = args.value ? 'true' : 'false'

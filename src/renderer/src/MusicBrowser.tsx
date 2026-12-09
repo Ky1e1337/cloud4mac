@@ -18,6 +18,7 @@ import type { Album, Artist, ArtistProfile, Playlist, SearchKind, Song } from '.
 import { toSong } from '../../shared/protocol'
 import { artistFrom, playlistFrom, readSearchPage, type ApiCall } from './music-data'
 import { useSongCollection, type useLibrary } from './useLibrary'
+import { ArtistExtras, type ArtistTab } from './ArtistExtras'
 import { useScrollPagination } from './useScrollPagination'
 import './add-to-playlist.css'
 import { useSurfaceActive } from './windows/Surface'
@@ -37,7 +38,7 @@ export type MusicSource = {
   artistId?: string
   ids?: string[]
 }
-function CollectionArtwork({ src, album = false }: { src?: string; album?: boolean }) {
+export function CollectionArtwork({ src, album = false }: { src?: string; album?: boolean }) {
   const [broken, setBroken] = useState('')
   const Icon = album ? Disc3 : Library
   return (
@@ -348,6 +349,9 @@ export function MusicBrowser({
   // nameless track dump.
   const [artistProfile, setArtistProfile] = useState<ArtistProfile | null>(null)
   const artistKey = source?.artistId || ''
+  // Tabs belong to one artist: opening another page must not inherit the tab.
+  const [artistTab, setArtistTab] = useState<ArtistTab>('songs')
+  useEffect(() => setArtistTab('songs'), [artistKey])
   useEffect(() => {
     if (!artistKey) {
       setArtistProfile(null)
@@ -777,6 +781,18 @@ export function MusicBrowser({
               </button>
             )}
           </div>
+          {source?.artistId && (
+            <ArtistExtras
+              artistId={source.artistId}
+              api={api}
+              tab={artistTab}
+              onTab={setArtistTab}
+              onSource={onSource}
+              onArtist={openArtist}
+            />
+          )}
+          {artistTab === 'songs' && (
+            <>
           {filtering && (
             <span className="collection-search-status" role="status">
               {collection.loading || collection.more
@@ -841,6 +857,8 @@ export function MusicBrowser({
             />
           )}
           <div ref={collectionSentinel} className="pagination-sentinel" aria-hidden="true" />
+            </>
+          )}
         </>
       ) : view === 'albums' ? (
         <>

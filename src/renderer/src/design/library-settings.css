@@ -1144,3 +1144,64 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* Section tabs on an artist page: songs, albums, videos, similar artists. */
+.music-browser .artist-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 14px 0 12px;
+  border-bottom: 1px solid var(--mp-border);
+  padding-bottom: 8px;
+}
+
+.music-browser .artist-tab {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--mp-text-secondary);
+  border-radius: 999px;
+  padding: 5px 13px;
+  font-size: calc(12px * var(--ui-font-scale, 1));
+  cursor: pointer;
+  transition: color 120ms ease, background 120ms ease, border-color 120ms ease;
+}
+
+.music-browser .artist-tab:hover {
+  color: var(--mp-text-primary);
+  background: --skin-fill(var(--mp-surface-2));
+}
+
+.music-browser .artist-tab.active {
+  color: var(--mp-on-primary-container, var(--mp-text-primary));
+  background: --skin-fill(var(--mp-surface-2));
+  border-color: var(--mp-border);
+  font-weight: 600;
+}
+
+/* Similar artists use a portrait, not a square sleeve. */
+.music-browser .similar-artist-card .artist-avatar {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  background: --skin-fill(var(--mp-surface-2));
+  color: var(--mp-primary);
+}
+
+.music-browser .similar-artist-card .artist-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.music-browser .similar-artist-card {
+  text-align: center;
+}
+
+.music-browser .similar-artist-card .artist-avatar {
+  max-width: 116px;
+  margin: 0 auto 8px;
+}

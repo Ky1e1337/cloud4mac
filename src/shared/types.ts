@@ -32,6 +32,10 @@ export type Method =
   | 'lyrics'
   | 'artistSongs'
   | 'artistDetail'
+  | 'artistAlbums'
+  | 'artistDynamic'
+  | 'artistVideo'
+  | 'artistSimilar'
   | 'comments'
   | 'commentAdd'
   | 'multiPreview'
@@ -145,6 +149,15 @@ export interface ArtistProfile {
   briefDesc: string
   albumSize: number
   musicSize: number
+}
+
+export interface ArtistEvent {
+  id: string
+  title: string
+  text: string
+  images: string[]
+  time: number
+  type: string
 }
 
 export interface MusicianCredit {
