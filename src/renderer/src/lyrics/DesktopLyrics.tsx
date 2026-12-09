@@ -23,7 +23,6 @@ export function DesktopLyrics() {
   const [state, setState] = useState<DesktopLyricState>(EMPTY_LYRIC_STATE)
   const [look, setLook] = useState<LyricAppearance>(DEFAULT_APPEARANCE)
   const [locked, setLocked] = useState(false)
-  const [hovered, setHovered] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const column = useRef<HTMLDivElement>(null)
 
@@ -77,8 +76,10 @@ export function DesktopLyrics() {
     setLook(next)
   }
 
-  // Locked is click-through: anything that wants a click must go away.
-  const showChrome = !locked && (hovered || settingsOpen)
+  // The card is a window drag region, and Electron drops every mouse event on
+  // those — so `onMouseEnter` never fires and hover could not be tracked in JS.
+  // The controls are therefore always rendered and revealed by CSS `:hover`,
+  // which is resolved by the renderer rather than by the dropped input events.
   const hasLine = !!state.current
   const primary = hasLine
     ? state.current
@@ -91,14 +92,12 @@ export function DesktopLyrics() {
       className={`desktop-lyrics${locked ? ' is-locked' : ''}${state.playing ? '' : ' is-paused'}${
         look.background === 'cover' ? ' has-cover' : ''
       }`}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => {
-        setHovered(false)
-        setSettingsOpen(false)
-      }}
       style={
         {
-          WebkitAppRegion: locked ? 'no-drag' : 'drag',
+          // NOT a drag region. Electron swallows every mouse event over an
+          // app-region drag area, so a whole-card drag area meant `:hover`
+          // never resolved and the controls never appeared. Dragging is
+          // handled by the thin bar below instead.
           // The card's own alpha; system vibrancy sits behind it.
           '--lyric-opacity': String(look.opacity / 100),
           '--lyric-blur': look.blur ? 'blur(18px) saturate(1.2)' : 'none',
@@ -107,6 +106,10 @@ export function DesktopLyrics() {
         } as React.CSSProperties
       }
     >
+      {/* The only draggable part: a strip along the top edge. Everything else
+          stays interactive so hover and the controls work. */}
+      {!locked && <div className="desktop-lyrics-dragbar" aria-hidden="true" />}
+
       <div className="desktop-lyrics-body">
         {look.scroll && state.lines.length > 0 ? (
           <div className="desktop-lyrics-column" ref={column}>
@@ -190,7 +193,7 @@ export function DesktopLyrics() {
         </div>
       )}
 
-      {showChrome && (
+      {!locked && (
         <div
           className="desktop-lyrics-tools"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}

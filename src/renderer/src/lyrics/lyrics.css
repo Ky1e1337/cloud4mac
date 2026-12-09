@@ -27,6 +27,26 @@ body.lyrics-window {
     'Microsoft YaHei', sans-serif;
 }
 
+/* Dragging handle: a strip along the top edge only. The card itself must stay
+   out of `app-region: drag`, because Electron swallows mouse events there and
+   hover would never fire. */
+.desktop-lyrics-dragbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 22px;
+  z-index: 1;
+  cursor: grab;
+  -webkit-app-region: drag;
+}
+
+/* The control row sits above the drag strip: z-order decides which element's
+   app-region wins, and the buttons must stay clickable. */
+.desktop-lyrics-tools {
+  z-index: 5;
+}
+
 .desktop-lyrics {
   position: relative;
   box-sizing: border-box;
@@ -216,6 +236,18 @@ body.lyrics-window {
   display: flex;
   align-items: center;
   gap: 4px;
+  /* Hidden until the card is hovered. This has to be CSS, not a JS handler:
+     the card is a window drag region and Electron drops mouse events on those,
+     so `onMouseEnter` never fired and the controls never appeared. The hover
+     state itself is resolved by the renderer, which still works there. */
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+
+.desktop-lyrics:hover .desktop-lyrics-tools {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .desktop-lyrics-transport {
