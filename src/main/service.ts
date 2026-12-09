@@ -44,6 +44,12 @@ const endpoints: Record<Method, string> = {
   artistAccount: 'api',
   artistVideo: 'artist_video',
   artistSimilar: 'simi_artist',
+  // The Windows client's artist page has six modules: detail, track, mv,
+  // show, concert and recommend. These cover the rest of that set.
+  artistMvs: 'artist_mv',
+  artistDesc: 'artist_desc',
+  artistFollowCount: 'artist_follow_count',
+  artistFollow: 'artist_sub',
   comments: 'comment_music',
   commentAdd: 'comment',
   privateConversations: 'msg_private',
@@ -106,6 +112,10 @@ const fields: Partial<Record<Method, string[]>> = {
   artistAccount: ['id', 'name'],
   artistVideo: ['id', 'cursor'],
   artistSimilar: ['id'],
+  artistMvs: ['id', 'offset'],
+  artistDesc: ['id'],
+  artistFollowCount: ['id'],
+  artistFollow: ['id', 'following'],
   comments: ['id', 'limit', 'offset', 'before'],
   commentAdd: ['id', 'content', 't', 'type', 'commentId'],
   multiPreview: ['roomId', 'inviterUid'],
@@ -249,6 +259,11 @@ export function validate(request: Request): Record<string, unknown> {
       continue
     }
     if (key === 'value') {
+      if (typeof value !== 'boolean') throw new Error(t('service.invalidFavoriteStatus'))
+      continue
+    }
+    // Following an artist is a yes/no, like a favourite.
+    if (key === 'following' && request.method === 'artistFollow') {
       if (typeof value !== 'boolean') throw new Error(t('service.invalidFavoriteStatus'))
       continue
     }
@@ -733,6 +748,9 @@ export class ApiService {
         if (method === 'artistSongs') Object.assign(args, { limit: 100, order: 'hot' })
         if (method === 'artistAlbums') Object.assign(args, { limit: 50, total: true })
         if (method === 'artistVideo') Object.assign(args, { size: 12 })
+        if (method === 'artistMvs') Object.assign(args, { limit: 50 })
+        // artist_sub reads `t`, a 1/0 flag it turns into sub/unsub itself.
+        if (method === 'artistFollow') Object.assign(args, { t: args.following ? 1 : 0 })
         // The bundled user_event module sends `time` while the endpoint wants
         // `lasttime`, so post the body ourselves. Two traps worth knowing:
         // the uri must start with /api/ (the weapi transport rewrites that

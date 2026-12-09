@@ -1,11 +1,11 @@
 import { t } from '../../shared/ui-language'
-import { useEffect, useState } from 'react'
-import { Disc3, Film, LoaderCircle, Users } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Disc3, Film, LoaderCircle, Play, Users } from 'lucide-react'
 import type { Album } from '../../shared/types'
 import { CollectionArtwork } from './MusicBrowser'
 import { ProfileEvents } from './ProfileEvents'
 
-export type ArtistTab = 'songs' | 'albums' | 'video' | 'similar' | 'events'
+export type ArtistTab = 'songs' | 'albums' | 'mv' | 'video' | 'similar' | 'events'
 
 /** One video entry, flattened from the mlog shape the server returns. */
 interface ArtistVideo {
@@ -14,6 +14,15 @@ interface ArtistVideo {
   cover: string
   published: number
   author: string
+}
+
+/** One music video from /api/artist/mvs. */
+interface ArtistMv {
+  id: string
+  name: string
+  cover: string
+  artist: string
+  playCount: number
 }
 
 /** A neighbour artist, enough to draw a card. */
@@ -60,12 +69,19 @@ export function ArtistExtras({
   // does not return; it has to be resolved through the artist search first.
   const [accountId, setAccountId] = useState<string | null>(null)
   const [accountError, setAccountError] = useState('')
+  const [mvs, setMvs] = useState<ArtistMv[] | null>(null)
+  const [mvError, setMvError] = useState('')
+  // `api` is a plain function recreated on every render, so using it as an
+  // effect dependency would cancel each in-flight request on the next render
+  // and the section would spin forever. Hold the latest one in a ref instead.
+  const apiRef = useRef(api)
+  apiRef.current = api
 
   // Only the visible tab is worth a round trip.
   useEffect(() => {
     if (tab !== 'albums' || albums || albumError || !artistId) return
     let live = true
-    api('artistAlbums', { id: artistId, offset: 0 })
+    apiRef.current('artistAlbums', { id: artistId, offset: 0 })
       .then((body: any) => {
         if (!live) return
         const rows = body?.hotAlbums ?? body?.data?.hotAlbums ?? body?.albums ?? []
@@ -88,12 +104,12 @@ export function ArtistExtras({
     return () => {
       live = false
     }
-  }, [tab, artistId, albums, albumError, api])
+  }, [tab, artistId, albums, albumError])
 
   useEffect(() => {
     if (tab !== 'video' || videos || videoError || !artistId) return
     let live = true
-    api('artistVideo', { id: artistId, cursor: '0' })
+    apiRef.current('artistVideo', { id: artistId, cursor: '0' })
       .then((body: any) => {
         if (!live) return
         const rows = body?.data?.records ?? body?.records ?? []
@@ -121,12 +137,12 @@ export function ArtistExtras({
     return () => {
       live = false
     }
-  }, [tab, artistId, videos, videoError, api])
+  }, [tab, artistId, videos, videoError])
 
   useEffect(() => {
     if (tab !== 'similar' || similar || similarError || !artistId) return
     let live = true
-    api('artistSimilar', { id: artistId })
+    apiRef.current('artistSimilar', { id: artistId })
       .then((body: any) => {
         if (!live) return
         const rows = body?.artists ?? body?.data?.artists ?? []
@@ -145,12 +161,44 @@ export function ArtistExtras({
     return () => {
       live = false
     }
-  }, [tab, artistId, similar, similarError, api])
+  }, [tab, artistId, similar, similarError])
+
+  useEffect(() => {
+    if (tab !== 'mv' || mvs || mvError || !artistId) return
+    let live = true
+    apiRef.current('artistMvs', { id: artistId, offset: 0 })
+      .then((body: any) => {
+        if (!live) return
+        const rows = body?.mvs ?? body?.data?.mvs ?? []
+        setMvs(
+          (Array.isArray(rows) ? rows : []).flatMap((row: any) => {
+            const id = String(row?.id ?? '')
+            const name = String(row?.name || '')
+            if (!id || !name) return []
+            return [
+              {
+                id,
+                name,
+                cover: String(row?.imgurl || row?.cover || row?.imgurl16v9 || ''),
+                artist: String(row?.artistName || row?.artist?.name || ''),
+                playCount: Number(row?.playCount) || 0,
+              },
+            ]
+          }),
+        )
+      })
+      .catch((e: any) => {
+        if (live) setMvError(String(e?.message || t('musicBrowser.couldntLoadThisSection')))
+      })
+    return () => {
+      live = false
+    }
+  }, [tab, artistId, mvs, mvError])
 
   useEffect(() => {
     if (tab !== 'events' || accountId !== null || accountError || !artistId) return
     let live = true
-    api('artistAccount', { id: artistId, name: artistName })
+    apiRef.current('artistAccount', { id: artistId, name: artistName })
       .then((body: any) => {
         if (!live) return
         const id = String(body?.accountId || '')
@@ -163,11 +211,12 @@ export function ArtistExtras({
     return () => {
       live = false
     }
-  }, [tab, artistId, artistName, accountId, accountError, api])
+  }, [tab, artistId, artistName, accountId, accountError])
 
   const tabs: { id: ArtistTab; label: string }[] = [
     { id: 'songs', label: t('musicBrowser.tabSongs') },
     { id: 'albums', label: t('musicBrowser.tabAlbums') },
+    { id: 'mv', label: t('musicBrowser.tabMv') },
     { id: 'video', label: t('musicBrowser.tabVideos') },
     { id: 'similar', label: t('musicBrowser.tabSimilar') },
     { id: 'events', label: t('musicBrowser.tabEvents') },
@@ -229,6 +278,44 @@ export function ArtistExtras({
           </div>
         ) : (
           <Empty icon={<Disc3 size={24} />} label={t('musicBrowser.noAlbumsForThisArtist')} />
+        ))}
+      {tab === 'mv' &&
+        (mvError ? (
+          <div className="alert error" role="alert">
+            {mvError}
+            <button onClick={() => setMvError('')}>{t('common.retry')}</button>
+          </div>
+        ) : !mvs ? (
+          <Loading label={t('musicBrowser.loadingMvs')} />
+        ) : mvs.length ? (
+          <div className="playlist-grid video-grid">
+            {mvs.map((mv) => (
+              <button
+                key={'mv:' + mv.id}
+                type="button"
+                className="playlist-card video-card"
+                title={mv.name}
+                onClick={() =>
+                  void window.together
+                    .openMessageLink('https://music.163.com/#/mv?id=' + mv.id)
+                    .catch(() => {})
+                }
+              >
+                <CollectionArtwork src={mv.cover} />
+                <strong>{mv.name}</strong>
+                <small>
+                  {[
+                    mv.artist,
+                    mv.playCount ? t('musicBrowser.playCount', { count: mv.playCount }) : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </small>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <Empty icon={<Play size={24} />} label={t('musicBrowser.noMvsForThisArtist')} />
         ))}
       {tab === 'video' &&
         (videoError ? (

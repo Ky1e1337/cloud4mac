@@ -355,6 +355,38 @@ export function MusicBrowser({
   // Tabs belong to one artist: opening another page must not inherit the tab.
   const [artistTab, setArtistTab] = useState<ArtistTab>('songs')
   useEffect(() => setArtistTab('songs'), [artistKey])
+  // Following is a per-account fact, so it is read with the artist and cleared
+  // when another artist page opens.
+  const [artistFollow, setArtistFollow] = useState<{
+    following: boolean
+    fans: number
+  } | null>(null)
+  const [followBusy, setFollowBusy] = useState(false)
+  const [followError, setFollowError] = useState('')
+  const apiRef = useRef(api)
+  apiRef.current = api
+  useEffect(() => {
+    setArtistFollow(null)
+    if (!artistKey) return
+    let live = true
+    apiRef.current('artistFollowCount', { id: artistKey })
+      .then((body: any) => {
+        if (!live) return
+        // The endpoint nests its payload: { code, message, data: {...} }.
+        const info = body?.data?.data ?? body?.data ?? body
+        if (!info) return
+        setArtistFollow({
+          following: info.follow === true || info.isFollow === true,
+          fans: Number(info.fansCnt) || 0,
+        })
+      })
+      .catch(() => {
+        if (live) setArtistFollow(null)
+      })
+    return () => {
+      live = false
+    }
+  }, [artistKey])
   useEffect(() => {
     if (!artistKey) {
       setArtistProfile(null)
@@ -741,6 +773,9 @@ export function MusicBrowser({
                   {[
                     artistProfile.musicSize ? t('musicBrowser.songCount', { count: artistProfile.musicSize }) : '',
                     artistProfile.albumSize ? t('musicBrowser.albumCount', { count: artistProfile.albumSize }) : '',
+                    artistFollow?.fans
+                      ? t('musicBrowser.fanCount', { count: artistFollow.fans })
+                      : '',
                   ]
                     .filter(Boolean)
                     .join(' · ')}
@@ -760,6 +795,42 @@ export function MusicBrowser({
                   : ''}
               </p>
             </div>
+            {source?.artistId && (
+              <button
+                className={artistFollow?.following ? 'secondary' : 'primary'}
+                disabled={followBusy}
+                title={t('musicBrowser.followArtist', { name: artistProfile?.name || '' })}
+                onClick={async () => {
+                  if (followBusy || !source.artistId) return
+                  // Unknown state counts as not-followed; the click decides.
+                  const next = !artistFollow?.following
+                  setFollowBusy(true)
+                  setFollowError('')
+                  try {
+                    const body = await apiRef.current('artistFollow', {
+                      id: source.artistId,
+                      following: next,
+                    })
+                    if (body?.code === 200 || body?.data?.code === 200)
+                      // The count may be unknown (its endpoint rate-limits
+                      // separately), but the new state is still known.
+                      setArtistFollow((old) => ({
+                        following: next,
+                        fans: old ? Math.max(0, old.fans + (next ? 1 : -1)) : 0,
+                      }))
+                  } catch (e: any) {
+                    // Say why nothing changed instead of failing silently.
+                    setFollowError(String(e?.message || t('musicBrowser.followFailed')))
+                  } finally {
+                    setFollowBusy(false)
+                  }
+                }}
+              >
+                {artistFollow?.following
+                  ? t('musicBrowser.following')
+                  : t('musicBrowser.follow')}
+              </button>
+            )}
             {source?.artistId && artistProfile && onUserProfile && (
               <button
                 className="secondary artist-profile-link"
@@ -804,6 +875,12 @@ export function MusicBrowser({
               </button>
             )}
           </div>
+          {followError && (
+            <div className="alert error" role="alert">
+              {followError}
+              <button onClick={() => setFollowError('')}>{t('common.dismiss')}</button>
+            </div>
+          )}
           {source?.artistId && (
             <ArtistExtras
               artistId={source.artistId}
