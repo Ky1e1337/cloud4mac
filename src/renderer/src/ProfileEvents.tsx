@@ -1,7 +1,18 @@
 import { t } from '../../shared/ui-language'
 import { useEffect, useState } from 'react'
-import { LoaderCircle, MessageCircle, Music2, ThumbsUp } from 'lucide-react'
+import { Disc3, LoaderCircle, MessageCircle, Mic2, Music2, Play, ThumbsUp } from 'lucide-react'
 import { UserAvatar } from './design/UserAvatar'
+
+/** A song, radio programme, album, MV or live show attached to a post. */
+interface EventResource {
+  kind: 'song' | 'program' | 'album' | 'mv' | 'show'
+  id: string
+  title: string
+  subtitle: string
+  cover: string
+  /** Where clicking it goes; empty when there is no sensible destination. */
+  href: string
+}
 
 /** One entry from /api/event/get/<uid>, flattened to what a card needs. */
 interface ProfileEvent {
@@ -11,13 +22,97 @@ interface ProfileEvent {
   nickname: string
   avatar: string
   text: string
-  songId: string
-  songName: string
-  songArtist: string
-  cover: string
+  resource: EventResource | null
   pictures: string[]
   comments: number
   likes: number
+}
+
+/**
+ * Event types the feed actually returns, with the field each one carries.
+ * They are stable across accounts; anything unknown still renders as a plain
+ * text post rather than disappearing.
+ */
+const RESOURCE_FIELDS = {
+  17: 'program',
+  18: 'song',
+  19: 'album',
+  21: 'mv',
+  38: 'show',
+} as const
+
+function readResource(kind: number, payload: any): EventResource | null {
+  const field = RESOURCE_FIELDS[kind as keyof typeof RESOURCE_FIELDS]
+  const raw = field ? payload?.[field] : null
+  if (!raw) return null
+
+  // A programme publishes its song under mainSong; the programme itself is the
+  // thing worth showing, but either name will do for the title.
+  if (kind === 17) {
+    const name = String(raw.name || raw.mainSong?.name || '')
+    if (!name) return null
+    return {
+      kind: 'program',
+      id: String(raw.id ?? ''),
+      title: name,
+      subtitle: String(raw.dj?.nickname || raw.mainSong?.artists?.[0]?.name || t('profile.radioProgram')),
+      cover: String(raw.coverUrl || raw.cover || ''),
+      href: raw.id ? `https://music.163.com/#/program?id=${raw.id}` : '',
+    }
+  }
+
+  if (kind === 18) {
+    const name = String(raw.name || '')
+    if (!name) return null
+    return {
+      kind: 'song',
+      id: String(raw.id ?? ''),
+      title: name,
+      subtitle: String(raw.artists?.[0]?.name || raw.artist || ''),
+      cover: String(raw.album?.picUrl || raw.album?.blurPicUrl || ''),
+      href: raw.id ? `https://music.163.com/#/song?id=${raw.id}` : '',
+    }
+  }
+
+  if (kind === 19) {
+    const name = String(raw.name || '')
+    if (!name) return null
+    return {
+      kind: 'album',
+      id: String(raw.id ?? ''),
+      title: name,
+      subtitle: String(raw.artist?.name || ''),
+      cover: String(raw.picUrl || raw.blurPicUrl || ''),
+      href: raw.id ? `https://music.163.com/#/album?id=${raw.id}` : '',
+    }
+  }
+
+  if (kind === 21) {
+    const name = String(raw.name || '')
+    if (!name) return null
+    return {
+      kind: 'mv',
+      id: String(raw.id ?? ''),
+      title: name,
+      subtitle: String(raw.artistName || raw.artist?.name || ''),
+      cover: String(raw.imgurl || raw.cover || ''),
+      href: raw.id ? `https://music.163.com/#/mv?id=${raw.id}` : '',
+    }
+  }
+
+  // A show is a concert listing, not a playable item.
+  const title = String(raw.title || raw.name || '')
+  if (!title) return null
+  return {
+    kind: 'show',
+    id: String(raw.id ?? ''),
+    title,
+    subtitle: Array.isArray(raw.time) && raw.time[0]
+      ? new Date(Number(raw.time[0])).toLocaleDateString()
+      : t('profile.liveShow'),
+    cover: String(raw.cover || ''),
+    href: String(raw.url || ''),
+  }
 }
 
 /**
@@ -39,7 +134,7 @@ function parseEvent(raw: any): ProfileEvent | null {
       payload = null
     }
   }
-  const song = payload?.song ?? raw?.song ?? null
+  const kind = Number(raw?.type) || 0
   const pictures: string[] = []
   for (const pic of Array.isArray(raw?.pics) ? raw.pics : []) {
     const url = String(pic?.url || pic?.originUrl || '')
@@ -51,15 +146,14 @@ function parseEvent(raw: any): ProfileEvent | null {
   }
   return {
     id,
-    kind: Number(raw?.type) || 0,
+    kind,
     time: Number(raw?.eventTime) || 0,
     nickname: String(raw?.user?.nickname || ''),
     avatar: String(raw?.user?.avatarUrl || ''),
-    text: String(payload?.msg || payload?.title || '').trim(),
-    songId: String(song?.id ?? ''),
-    songName: String(song?.name || ''),
-    songArtist: String(song?.artists?.[0]?.name || song?.artist || ''),
-    cover: String(song?.album?.picUrl || song?.album?.blurPicUrl || ''),
+    // A post whose text is only a placeholder tag reads better with the tag
+    // stripped; the resource card below says what it is.
+    text: String(payload?.msg || '').trim(),
+    resource: readResource(kind, payload),
     pictures,
     comments: Number(raw?.info?.commentCount) || 0,
     likes: Number(raw?.info?.likedCount) || 0,
@@ -72,10 +166,50 @@ function relativeTime(ms: number): string {
   const minute = 60_000
   const hour = 60 * minute
   const day = 24 * hour
+  // A future stamp would otherwise read "just now" forever.
+  if (diff < 0) return new Date(ms).toLocaleDateString()
   if (diff < hour) return t('profile.minutesAgo', { count: Math.max(1, Math.floor(diff / minute)) })
   if (diff < day) return t('profile.hoursAgo', { count: Math.floor(diff / hour) })
   if (diff < 30 * day) return t('profile.daysAgo', { count: Math.floor(diff / day) })
   return new Date(ms).toLocaleDateString()
+}
+
+function ResourceIcon({ kind }: { kind: EventResource['kind'] }) {
+  if (kind === 'program') return <Mic2 size={16} aria-hidden="true" />
+  if (kind === 'album') return <Disc3 size={16} aria-hidden="true" />
+  if (kind === 'mv' || kind === 'show') return <Play size={16} aria-hidden="true" />
+  return <Music2 size={16} aria-hidden="true" />
+}
+
+function ResourceCard({ resource }: { resource: EventResource }) {
+  const inner = (
+    <>
+      {resource.cover ? (
+        <img src={resource.cover} alt="" loading="lazy" />
+      ) : (
+        <span className="profile-event-res-icon">
+          <ResourceIcon kind={resource.kind} />
+        </span>
+      )}
+      <div>
+        <strong>{resource.title}</strong>
+        {resource.subtitle && <small>{resource.subtitle}</small>}
+      </div>
+    </>
+  )
+  // Only music.163.com links are opened, by the same checked handler chat uses.
+  if (!resource.href)
+    return <div className="profile-event-res">{inner}</div>
+  return (
+    <button
+      type="button"
+      className="profile-event-res"
+      title={resource.title}
+      onClick={() => void window.together.openMessageLink(resource.href).catch(() => {})}
+    >
+      {inner}
+    </button>
+  )
 }
 
 export function ProfileEvents({ uid }: { uid: string }) {
@@ -142,15 +276,7 @@ export function ProfileEvents({ uid }: { uid: string }) {
               <small>{relativeTime(item.time)}</small>
             </div>
             {item.text && <p className="profile-event-text">{item.text}</p>}
-            {item.songName && (
-              <div className="profile-event-song">
-                {item.cover ? <img src={item.cover} alt="" loading="lazy" /> : <Music2 size={16} />}
-                <div>
-                  <strong>{item.songName}</strong>
-                  {item.songArtist && <small>{item.songArtist}</small>}
-                </div>
-              </div>
-            )}
+            {item.resource && <ResourceCard resource={item.resource} />}
             {item.pictures.length > 0 && (
               <div className="profile-event-pics">
                 {item.pictures.slice(0, 4).map((src, index) => (

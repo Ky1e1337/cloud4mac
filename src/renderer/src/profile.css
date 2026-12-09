@@ -519,17 +519,28 @@
   overflow-wrap: anywhere;
 }
 
-.profile-event-song {
+/* One card for songs, programmes, albums, MVs and shows. */
+.profile-event-res {
   display: flex;
   align-items: center;
   gap: 9px;
   padding: 7px 9px;
   border-radius: 8px;
   background: --skin-fill(var(--mp-surface-2));
+  border: 1px solid transparent;
   max-width: 340px;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 120ms ease;
 }
 
-.profile-event-song img {
+.profile-event-res:hover {
+  border-color: var(--mp-border);
+}
+
+.profile-event-res img {
   width: 38px;
   height: 38px;
   border-radius: 6px;
@@ -537,21 +548,32 @@
   flex: none;
 }
 
-.profile-event-song div {
+.profile-event-res-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  flex: none;
+  background: --skin-fill(var(--mp-surface-1));
+  color: var(--mp-primary);
+}
+
+.profile-event-res div {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.profile-event-song strong {
+.profile-event-res strong {
   font-size: calc(12px * var(--ui-font-scale, 1));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.profile-event-song small {
+.profile-event-res small {
   font-size: calc(11px * var(--ui-font-scale, 1));
   color: var(--mp-text-secondary);
   overflow: hidden;

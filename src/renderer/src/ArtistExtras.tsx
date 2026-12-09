@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react'
 import { Disc3, Film, LoaderCircle, Users } from 'lucide-react'
 import type { Album } from '../../shared/types'
 import { CollectionArtwork } from './MusicBrowser'
+import { ProfileEvents } from './ProfileEvents'
 
-export type ArtistTab = 'songs' | 'albums' | 'video' | 'similar'
+export type ArtistTab = 'songs' | 'albums' | 'video' | 'similar' | 'events'
 
 /** One video entry, flattened from the mlog shape the server returns. */
 interface ArtistVideo {
@@ -34,6 +35,7 @@ type Call = (method: any, args?: Record<string, unknown>) => Promise<any>
  */
 export function ArtistExtras({
   artistId,
+  artistName,
   api,
   tab,
   onTab,
@@ -41,6 +43,7 @@ export function ArtistExtras({
   onArtist,
 }: {
   artistId: string
+  artistName: string
   api: Call
   tab: ArtistTab
   onTab(tab: ArtistTab): void
@@ -53,6 +56,10 @@ export function ArtistExtras({
   const [videoError, setVideoError] = useState('')
   const [similar, setSimilar] = useState<SimilarArtist[] | null>(null)
   const [similarError, setSimilarError] = useState('')
+  // An artist's posts live under their *user* id, which the head-info endpoint
+  // does not return; it has to be resolved through the artist search first.
+  const [accountId, setAccountId] = useState<string | null>(null)
+  const [accountError, setAccountError] = useState('')
 
   // Only the visible tab is worth a round trip.
   useEffect(() => {
@@ -140,11 +147,30 @@ export function ArtistExtras({
     }
   }, [tab, artistId, similar, similarError, api])
 
+  useEffect(() => {
+    if (tab !== 'events' || accountId !== null || accountError || !artistId) return
+    let live = true
+    api('artistAccount', { id: artistId, name: artistName })
+      .then((body: any) => {
+        if (!live) return
+        const id = String(body?.accountId || '')
+        setAccountId(id)
+        if (!id) setAccountError(t('musicBrowser.artistHasNoAccount'))
+      })
+      .catch((e: any) => {
+        if (live) setAccountError(String(e?.message || t('musicBrowser.couldntLoadThisSection')))
+      })
+    return () => {
+      live = false
+    }
+  }, [tab, artistId, artistName, accountId, accountError, api])
+
   const tabs: { id: ArtistTab; label: string }[] = [
     { id: 'songs', label: t('musicBrowser.tabSongs') },
     { id: 'albums', label: t('musicBrowser.tabAlbums') },
     { id: 'video', label: t('musicBrowser.tabVideos') },
     { id: 'similar', label: t('musicBrowser.tabSimilar') },
+    { id: 'events', label: t('musicBrowser.tabEvents') },
   ]
 
   return (
@@ -273,6 +299,17 @@ export function ArtistExtras({
           </div>
         ) : (
           <Empty icon={<Users size={24} />} label={t('musicBrowser.noSimilarArtists')} />
+        ))}
+      {tab === 'events' &&
+        (accountError ? (
+          <div className="alert error" role="alert">
+            {accountError}
+            <button onClick={() => setAccountError('')}>{t('common.retry')}</button>
+          </div>
+        ) : accountId ? (
+          <ProfileEvents uid={accountId} />
+        ) : (
+          <Loading label={t('musicBrowser.loadingActivity')} />
         ))}
     </>
   )

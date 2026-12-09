@@ -807,6 +807,7 @@ export function MusicBrowser({
           {source?.artistId && (
             <ArtistExtras
               artistId={source.artistId}
+              artistName={artistProfile?.name || effectiveSource.title}
               api={api}
               tab={artistTab}
               onTab={setArtistTab}
