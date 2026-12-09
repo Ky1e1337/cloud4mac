@@ -213,13 +213,17 @@ export function ProfilePanel({
           <div className="profile-copy">
             <div className="profile-name-row">
               <h1>{profile.nickname}</h1>
-              {profile.artistRole && (
+              {profile.artistRole ? (
                 <span className="profile-artist" title={profile.artistTags?.join(' · ')}>
                   {profile.artistIcon && (
                     <img src={profile.artistIcon} alt="" aria-hidden="true" />
                   )}
                   {profile.artistRole}
                 </span>
+              ) : (
+                // Every account has a standing: say plainly that this one is
+                // ordinary rather than leaving the slot empty and ambiguous.
+                <span className="profile-role-plain">{t('profile.regularUser')}</span>
               )}
               {profile.vipType > 0 && <span className="profile-vip">VIP</span>}
               {profile.level > 0 && <span className="profile-level">Lv.{profile.level}</span>}

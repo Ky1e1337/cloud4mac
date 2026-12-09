@@ -30,12 +30,14 @@ export function MembersDrawer({
   selected,
   onSelect,
   onArtist,
+  onUser,
   onClose,
 }: {
   party: ReturnType<typeof useParty>
   selected: Member | null
   onSelect(member: Member): void
   onArtist(id: string, name: string): void
+  onUser?(uid: string): void
   onClose(): void
 }) {
   const [removing, setRemoving] = useState<RoomQueueEntry | null>(null)
@@ -165,6 +167,15 @@ export function MembersDrawer({
           <div className="member-recommendation-heading">
             <MemberAvatar member={member} />
             <strong>{member.nickname}</strong>
+            {onUser && (
+              <button
+                type="button"
+                className="secondary member-profile-link"
+                onClick={() => onUser(member.uid)}
+              >
+                {t('membersDrawer.viewProfile')}
+              </button>
+            )}
             <small>
               {records.complete
                 ? t('membersDrawer.tracksRecommended', {

@@ -217,6 +217,11 @@ export function App({
   }, [noticeKey])
   function open(id: PanelId) {
     if (id === 'lyrics') setReading('lyrics')
+    if (id === 'profile') {
+      const pending = pendingProfile.current
+      pendingProfile.current = undefined
+      setProfileUid(pending ? pending : null)
+    }
     if (!uid && ['room', 'members', 'chat', 'match', 'private', 'add'].includes(id)) {
       login(id)
       return
@@ -316,6 +321,15 @@ export function App({
     openSource({ key: 'album:' + id, title, albumId: id })
   const onArtist = (id: string, title: string) =>
     openSource({ key: 'artist:' + id, title, artistId: id })
+  // Which profile the panel shows. Null means "mine", so the sidebar entry
+  // keeps working after looking at someone else. The ref carries the intent
+  // through `open`, which otherwise resets the panel back to the owner.
+  const [profileUid, setProfileUid] = useState<string | null>(null)
+  const pendingProfile = useRef<string | undefined>(undefined)
+  const onUserProfile = (target: string) => {
+    pendingProfile.current = target === uid ? '' : target
+    open('profile')
+  }
   const onMediaPlay = () => p.pauseForMedia().catch((e) => p.setError(e.message))
   const messageActions = { onSong: onPlay, onAlbum, onAudition, onMediaPlay }
   const browser = {
@@ -387,7 +401,7 @@ export function App({
         return <LibraryPanel key={uid} {...browser} createdOnly />
       case 'profile':
         return uid ? (
-          <ProfilePanel uid={uid} onPlay={onPlay} openPlaylists={() => open('library')} />
+          <ProfilePanel uid={profileUid || uid} onPlay={onPlay} openPlaylists={() => open('library')} />
         ) : (
           <div className="empty">
             <Headphones size={26} />
@@ -495,6 +509,7 @@ export function App({
             party={p}
             selected={panels.member}
             onArtist={onArtist}
+            onUser={onUserProfile}
             onSelect={(member) =>
               panels.detail({ panel: 'members', roomId: p.room!.roomId, member })
             }
