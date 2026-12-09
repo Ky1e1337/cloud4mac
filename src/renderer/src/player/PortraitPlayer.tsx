@@ -10,6 +10,8 @@ import {
   ListMusic,
   Languages,
   Captions,
+  MonitorPlay,
+  Lock,
   MessageCircle,
   Headphones,
   Heart,
@@ -388,6 +390,9 @@ export function PlayerFooter({
   lyricsOpen,
   lyricsUnavailable,
   onLyrics,
+  desktopLyricsOpen = false,
+  desktopLyricsLocked = false,
+  onDesktopLyrics,
   roomOpen,
   onRoom,
   chatOpen,
@@ -408,6 +413,10 @@ export function PlayerFooter({
   nowOpen: boolean
   lyricsOpen: boolean
   lyricsUnavailable: boolean
+  desktopLyricsOpen?: boolean
+  desktopLyricsLocked?: boolean
+  /** Opens, unlocks or hides the floating lyric bar; separate from the panel. */
+  onDesktopLyrics?(): void
   queueOpen: boolean
   roomOpen: boolean
   onRoom(): void
@@ -546,6 +555,27 @@ export function PlayerFooter({
         >
           {getUiLanguage() !== 'zh-CN' ? <Captions size={16} aria-hidden="true" /> : '词'}
         </IconButton>
+        {onDesktopLyrics && (
+          <IconButton
+            className="icon-btn footer-desktop-lyrics"
+            label={
+              !desktopLyricsOpen
+                ? t('desktopLyrics.show')
+                : desktopLyricsLocked
+                  ? t('desktopLyrics.unlock')
+                  : t('desktopLyrics.hide')
+            }
+            aria-pressed={desktopLyricsOpen}
+            data-locked={desktopLyricsLocked}
+            onClick={onDesktopLyrics}
+          >
+            {desktopLyricsLocked ? (
+              <Lock size={16} aria-hidden="true" />
+            ) : (
+              <MonitorPlay size={16} aria-hidden="true" />
+            )}
+          </IconButton>
+        )}
         {p.room && (
           <IconButton
             className="icon-btn"

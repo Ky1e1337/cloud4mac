@@ -62,6 +62,10 @@ for the full list. The ones that matter most for redistribution:
 - **folium-mod-music-party** — AGPL-3.0-only, © tabidachinokaze. The chat
   composer, private notices and member recommendations are adapted from it.
 - **Enji** — MIT. The two-person room state machine is translated from it.
+- **lx-music-desktop** — Apache-2.0, © lyswhut. The desktop lyric window's
+  click-through approach (lock = ignore mouse events, plus main-process cursor
+  polling so a control corner stays reachable) follows its implementation. No
+  code is copied; the technique is reimplemented against this app's IPC.
 - Fonts (Archivo, Geist, Inter) — SIL OFL 1.1.
 - anime.js, Overlayscrollbars — MIT.
 

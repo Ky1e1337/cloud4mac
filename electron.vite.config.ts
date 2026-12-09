@@ -11,5 +11,17 @@ export default defineConfig({
     },
   },
   preload: {},
-  renderer: { plugins: [react()] },
+  renderer: {
+    plugins: [react()],
+    build: {
+      rollupOptions: {
+        // Two documents: the app itself and the floating lyric bar, which is a
+        // separate window with its own transparent body.
+        input: {
+          index: resolve('src/renderer/index.html'),
+          lyrics: resolve('src/renderer/lyrics.html'),
+        },
+      },
+    },
+  },
 })

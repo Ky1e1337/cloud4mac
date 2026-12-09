@@ -4,6 +4,7 @@ import type { DesktopInfo, PlayerCommand, NavigationDirection } from '../shared/
 import type { Bridge, Trace, AccountNotifications } from '../shared/types'
 import type { LtMemberUpdate, LtPlayCommand } from '../shared/lt-members'
 import type { MediaProgress } from '../shared/media'
+import type { DesktopLyricState } from '../shared/desktop-lyrics'
 const bridge: Bridge = {
   call: (request) => ipcRenderer.invoke('api', request),
   onTrace(callback) {
@@ -70,6 +71,29 @@ const bridge: Bridge = {
   preparePlayerBackground: (bytes) => ipcRenderer.invoke('player-background-image', bytes),
   updateMedia: (value) => ipcRenderer.invoke('desktop-media', value),
   quit: () => ipcRenderer.invoke('desktop-quit'),
+  // Desktop lyric bar. The main window drives it; the bar reports its own
+  // open/locked state so both stay in step.
+  lyricsWindow: () => ipcRenderer.invoke('lyrics-window-state'),
+  toggleLyricsWindow: () => ipcRenderer.invoke('lyrics-window-toggle'),
+  closeLyricsWindow: () => ipcRenderer.invoke('lyrics-window-close'),
+  setLyricsLocked: (value) => ipcRenderer.invoke('lyrics-window-lock', value),
+  pushLyricsState: (state) => ipcRenderer.send('lyrics-push', state),
+  onLyricsState(callback) {
+    const listener = (_event: Electron.IpcRendererEvent, state: DesktopLyricState) =>
+      callback(state)
+    ipcRenderer.on('lyrics-state', listener)
+    return () => ipcRenderer.removeListener('lyrics-state', listener)
+  },
+  onLyricsWindowChange(callback) {
+    const listener = (_event: Electron.IpcRendererEvent, open: boolean) => callback(open)
+    ipcRenderer.on('lyrics-window-changed', listener)
+    return () => ipcRenderer.removeListener('lyrics-window-changed', listener)
+  },
+  onLyricsLocked(callback) {
+    const listener = (_event: Electron.IpcRendererEvent, locked: boolean) => callback(locked)
+    ipcRenderer.on('lyrics-locked', listener)
+    return () => ipcRenderer.removeListener('lyrics-locked', listener)
+  },
   onDesktopInfo(callback) {
     const listener = (_event: Electron.IpcRendererEvent, info: DesktopInfo) => callback(info)
     ipcRenderer.on('desktop-info', listener)

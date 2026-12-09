@@ -58,6 +58,7 @@ import { MatchSongPicker } from './player/MatchSongPicker'
 import { MembersDrawer } from './player/MembersDrawer'
 import { AddToPlaylist } from './AddToPlaylist'
 import type { MusicSource } from './MusicBrowser'
+import { activeLyricIndex, lyricDisplayLines } from '../../shared/desktop-lyrics'
 import { mediaDrafts } from './media-drafts'
 import './browser-navigation.css'
 
@@ -135,10 +136,74 @@ export function App({
   usePlayerBackgroundSurfaces(background)
   const [reading, setReading] = useState<'auto' | 'cover' | 'lyrics'>('auto')
   const columns = usePlaybackColumns()
+  // The desktop lyric bar needs the same lines as the lyrics panel, and it can
+  // be open without that panel being on screen.
+  const [desktopLyricsOpen, setDesktopLyricsOpen] = useState(false)
+  const [desktopLyricsLocked, setDesktopLyricsLocked] = useState(false)
+  useEffect(() => {
+    void window.together.lyricsWindow().then((state) => setDesktopLyricsOpen(state.open))
+    const stopOpen = window.together.onLyricsWindowChange(setDesktopLyricsOpen)
+    const stopLocked = window.together.onLyricsLocked(setDesktopLyricsLocked)
+    return () => {
+      stopOpen()
+      stopLocked()
+    }
+  }, [])
   const lyrics = useTrackLyrics(
     p.api,
-    panels.entries.includes('lyrics') ? p.current?.id : undefined,
+    panels.entries.includes('lyrics') || desktopLyricsOpen ? p.current?.id : undefined,
   )
+  // Push the visible slice to the bar. Only changes are sent: pushing on every
+  // position tick would flood IPC for a line that has not moved.
+  const lastLyricPush = useRef('')
+  useEffect(() => {
+    if (!desktopLyricsOpen) return
+    const lines = lyricDisplayLines(lyrics.lines)
+    const index = activeLyricIndex(lines, position)
+    const line = lines[index]
+    const duration = p.current?.duration || 0
+    const progress = duration > 0 ? Math.min(1, position / duration) : 0
+    const state = {
+      songId: p.current?.id || '',
+      title: p.current?.name || '',
+      artist: p.current?.artist || '',
+      current: line?.text || '',
+      next: lines[index + 1]?.text || '',
+      translation: line ? lyrics.translations.get(line.time) || '' : '',
+      playing: !!p.playing,
+      // Whole percents are enough for a 2px rail and keep pushes rare.
+      progress: Math.round(progress * 100) / 100,
+    }
+    const key = [
+      state.songId,
+      state.current,
+      state.next,
+      state.translation,
+      state.playing ? 1 : 0,
+      state.progress,
+    ].join('\u0000')
+    if (key === lastLyricPush.current) return
+    lastLyricPush.current = key
+    window.together.pushLyricsState(state)
+  }, [desktopLyricsOpen, lyrics.lines, lyrics.translations, position, p.current, p.playing])
+
+  // One button, three states: closed opens it, open-but-locked unlocks it,
+  // open-and-free hides it. That keeps the lock reachable when the strip
+  // itself is click-through.
+  async function toggleDesktopLyrics() {
+    const current = await window.together.lyricsWindow()
+    const next = current.open
+      ? current.locked
+        ? await window.together.setLyricsLocked(false)
+        : await (async () => {
+            await window.together.toggleLyricsWindow()
+            return window.together.lyricsWindow()
+          })()
+      : await window.together.toggleLyricsWindow()
+    setDesktopLyricsOpen(next.open)
+    setDesktopLyricsLocked(next.locked)
+  }
+
   const hasLyrics = ['ready', 'loading', 'failed'].includes(lyrics.status)
   const lyricsUnavailable = lyrics.status === 'missing' || lyrics.status === 'instrumental'
   const showLyrics =
@@ -868,6 +933,9 @@ export function App({
           }}
           lyricsOpen={panels.now && showLyrics}
           lyricsUnavailable={panels.now && lyricsUnavailable}
+          desktopLyricsOpen={desktopLyricsOpen}
+          desktopLyricsLocked={desktopLyricsLocked}
+          onDesktopLyrics={() => void toggleDesktopLyrics()}
           onLyrics={() => {
             dismissDrawer()
             setReading(panels.now && showLyrics ? 'cover' : 'lyrics')

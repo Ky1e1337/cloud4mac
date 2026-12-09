@@ -1390,4 +1390,11 @@ export default {
   'room.sinceFirst': '{date} から',
   'room.sessionCount': '{count} 回',
   'room.thisSession': '今回は {time}',
+  'desktopLyrics.waitingForVocals': '歌詞を待っています…',
+  'desktopLyrics.nothingPlaying': '再生中の曲はありません',
+  'desktopLyrics.lock': 'ロック（マウスを透過）',
+  'desktopLyrics.unlock': 'ロック解除',
+  'desktopLyrics.close': 'デスクトップ歌詞を閉じる',
+  'desktopLyrics.show': 'デスクトップ歌詞',
+  'desktopLyrics.hide': 'デスクトップ歌詞を隠す',
 } as const

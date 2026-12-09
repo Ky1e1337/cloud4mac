@@ -10,6 +10,7 @@ import type {
   PreparedPlayerBackground,
 } from './desktop'
 import type { MediaRequest, MediaReply, MediaProgress } from './media'
+import type { DesktopLyricState } from './desktop-lyrics'
 import type { PrivateNotificationBatch } from './private-notices'
 import type { LtMemberUpdate, LtPlayCommand } from './lt-members'
 import type { MiniNotice } from '../main/mini-notifications'
@@ -131,6 +132,17 @@ export interface Bridge {
   setFullScreen(value: boolean | 'toggle'): Promise<DesktopInfo>
   updatePreferences(value: PreferencesUpdate): Promise<DesktopInfo>
   preparePlayerBackground(bytes: Uint8Array): Promise<PreparedPlayerBackground>
+  /** Desktop lyric bar — its own window, driven by this one. */
+  lyricsWindow(): Promise<{ open: boolean; locked: boolean }>
+  toggleLyricsWindow(): Promise<{ open: boolean; locked: boolean }>
+  closeLyricsWindow(): Promise<void>
+  setLyricsLocked(value: boolean): Promise<{ open: boolean; locked: boolean }>
+  pushLyricsState(state: DesktopLyricState): void
+  onLyricsState(callback: (state: DesktopLyricState) => void): () => void
+  /** Fires when the bar opens or closes for any reason, including its own X. */
+  onLyricsWindowChange(callback: (open: boolean) => void): () => void
+  /** Fires when the bar is locked or unlocked, from either window. */
+  onLyricsLocked(callback: (locked: boolean) => void): () => void
   updateMedia(value: DesktopMediaState): Promise<void>
   quit(): Promise<void>
   onDesktopInfo(callback: (info: DesktopInfo) => void): () => void

@@ -1231,4 +1231,11 @@ export default {
   'room.sinceFirst': '{date} 起',
   'room.sessionCount': '{count} 次',
   'room.thisSession': '本次 {time}',
+  'desktopLyrics.waitingForVocals': '等待歌詞…',
+  'desktopLyrics.nothingPlaying': '沒有正在播放的歌曲',
+  'desktopLyrics.lock': '鎖定（滑鼠穿透）',
+  'desktopLyrics.unlock': '解鎖',
+  'desktopLyrics.close': '關閉桌面歌詞',
+  'desktopLyrics.show': '桌面歌詞',
+  'desktopLyrics.hide': '關閉桌面歌詞',
 } as const

@@ -28,6 +28,19 @@ import {
 } from '../shared/media'
 import { validate } from './service'
 import { SettingsStore } from './settings'
+import {
+  closeLyricsWindow,
+  hideLyricsWindow,
+  isLyricsWindowVisible,
+  lyricsPagePath,
+  lyricsWindow,
+  lyricsLocked,
+  lyricsWindowState,
+  onLyricsWindowChange,
+  pushLyricsState,
+  setLyricsLocked,
+  showLyricsWindow,
+} from './lyrics-window'
 import { DesktopController, windowBackground } from './desktop'
 import {
   MIN_WINDOW_SIZE,
@@ -567,6 +580,63 @@ app.whenReady().then(() => {
   ipcMain.handle('desktop-quit', (event) => {
     assertSender(event)
     app.quit()
+  })
+
+  // The lyric bar is its own window, so these accept either of our two
+  // webContents — but nothing else.
+  const lyricsOptions = () => ({
+    bounds: store.lyricsWindow,
+    preload: join(__dirname, '../preload/index.js'),
+    page: lyricsPagePath(__dirname),
+    icon: join(app.getAppPath(), 'resources/icon.png'),
+    onSaveBounds: (bounds: { x: number; y: number; width: number; height: number }) => {
+      try {
+        store.saveLyricsWindow(bounds)
+      } catch {
+        /* A failed write must not take the bar down. */
+      }
+    },
+  })
+  const assertAppSender = (event: Electron.IpcMainInvokeEvent) => {
+    const fromMain =
+      !!win && event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame
+    const fromLyrics = !!lyricsWindow() && event.sender === lyricsWindow()!.webContents
+    if (!fromMain && !fromLyrics)
+      throw new Error(t('index.thisRequestMustComeFromTheApplicationWindow'))
+  }
+  ipcMain.handle('lyrics-window-state', (event) => {
+    assertAppSender(event)
+    return lyricsWindowState()
+  })
+  ipcMain.handle('lyrics-window-toggle', (event) => {
+    assertAppSender(event)
+    if (isLyricsWindowVisible()) {
+      hideLyricsWindow()
+      return { open: false, locked: lyricsLocked() }
+    }
+    showLyricsWindow(lyricsOptions())
+    // The window is created now but only reports visible after its first
+    // paint; the caller already knows the intent.
+    return { open: true, locked: lyricsLocked() }
+  })
+  ipcMain.handle('lyrics-window-close', (event) => {
+    assertAppSender(event)
+    closeLyricsWindow()
+  })
+  ipcMain.handle('lyrics-window-lock', (event, value: unknown) => {
+    assertAppSender(event)
+    return setLyricsLocked(value === true)
+  })
+  // Mirror the bar's real visibility into the main window so its button
+  // reflects a close that happened from the bar itself.
+  onLyricsWindowChange((open) => {
+    if (win && !win.isDestroyed()) win.webContents.send('lyrics-window-changed', open)
+  })
+  ipcMain.on('lyrics-push', (event, state) => {
+    // Only the main window may drive the bar.
+    if (!win || event.sender !== win.webContents) return
+    if (!state || typeof state !== 'object') return
+    pushLyricsState(state)
   })
 
   ipcMain.handle('session-info', (event) => {

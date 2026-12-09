@@ -1376,4 +1376,11 @@ export default {
   'room.sinceFirst': 'since {date}',
   'room.sessionCount': '{count} sessions',
   'room.thisSession': '{time} this session',
+  'desktopLyrics.waitingForVocals': 'Waiting for lyrics…',
+  'desktopLyrics.nothingPlaying': 'Nothing is playing',
+  'desktopLyrics.lock': 'Lock (click-through)',
+  'desktopLyrics.unlock': 'Unlock',
+  'desktopLyrics.close': 'Close desktop lyrics',
+  'desktopLyrics.show': 'Desktop lyrics',
+  'desktopLyrics.hide': 'Hide desktop lyrics',
 } as const

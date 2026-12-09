@@ -8,6 +8,7 @@ import {
   type Preferences,
   type WindowGeometry,
 } from '../shared/desktop'
+import type { LyricWindowBounds } from '../shared/desktop-lyrics'
 
 export class SettingsStore {
   preferences: Preferences = {
@@ -15,6 +16,8 @@ export class SettingsStore {
     playerBackground: { ...DEFAULT_PLAYER_BACKGROUND },
   }
   window: WindowGeometry | undefined
+  /** The desktop lyric bar remembers where it was left. */
+  lyricsWindow: LyricWindowBounds | undefined
   private errorReason: 'read' | 'write' | null = null
   get error() {
     if (this.errorReason === 'read')
@@ -27,6 +30,17 @@ export class SettingsStore {
     try {
       const saved = JSON.parse(readFileSync(file, 'utf8'))
       this.preferences = { ...this.preferences, ...validatePreferences(saved.preferences || {}) }
+      const lyricsWindow = saved.lyricsWindow
+      if (
+        lyricsWindow &&
+        ['x', 'y', 'width', 'height'].every((key) => Number.isFinite(lyricsWindow[key]))
+      )
+        this.lyricsWindow = {
+          x: Number(lyricsWindow.x),
+          y: Number(lyricsWindow.y),
+          width: Number(lyricsWindow.width),
+          height: Number(lyricsWindow.height),
+        }
       const window = saved.window
       if (window && Number.isFinite(window.width) && Number.isFinite(window.height))
         this.window = {
@@ -53,11 +67,22 @@ export class SettingsStore {
     this.save(this.preferences, value)
     this.window = value
   }
-  private save(preferences: Preferences, window: WindowGeometry | undefined) {
+  saveLyricsWindow(value: LyricWindowBounds) {
+    this.save(this.preferences, this.window, value)
+    this.lyricsWindow = value
+  }
+  private save(
+    preferences: Preferences,
+    window: WindowGeometry | undefined,
+    lyricsWindow: LyricWindowBounds | undefined = this.lyricsWindow,
+  ) {
     try {
       mkdirSync(dirname(this.file), { recursive: true })
       const temporary = this.file + '.tmp'
-      writeFileSync(temporary, JSON.stringify({ version: 1, preferences, window }, null, 2), {
+      writeFileSync(
+        temporary,
+        JSON.stringify({ version: 1, preferences, window, lyricsWindow }, null, 2),
+        {
         mode: 0o600,
       })
       renameSync(temporary, this.file)
