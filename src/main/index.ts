@@ -34,8 +34,10 @@ import {
   isLyricsWindowVisible,
   lyricsPagePath,
   lyricsWindow,
+  lyricAppearance,
   lyricsLocked,
   lyricsWindowState,
+  setLyricAppearance,
   onLyricsWindowChange,
   pushLyricsState,
   setLyricsLocked,
@@ -637,6 +639,28 @@ app.whenReady().then(() => {
     if (!win || event.sender !== win.webContents) return
     if (!state || typeof state !== 'object') return
     pushLyricsState(state)
+  })
+  ipcMain.handle('lyrics-appearance-get', (event) => {
+    assertAppSender(event)
+    return lyricAppearance()
+  })
+  ipcMain.handle('lyrics-appearance-set', (event, value: unknown) => {
+    assertAppSender(event)
+    const next = setLyricAppearance((value || {}) as Record<string, never>)
+    try {
+      store.saveLyricLook(next)
+    } catch {
+      /* A failed write must not lose the change for this run. */
+    }
+    return next
+  })
+  ipcMain.on('lyrics-command', (event, command) => {
+    // The bar is a separate window, so it asks through us; the main window
+    // owns playback and already listens on this channel.
+    const fromLyrics = !!lyricsWindow() && event.sender === lyricsWindow()!.webContents
+    if (!fromLyrics) return
+    if (!['toggle', 'play', 'pause', 'next', 'previous'].includes(String(command))) return
+    if (win && !win.isDestroyed()) win.webContents.send('desktop-command', command)
   })
 
   ipcMain.handle('session-info', (event) => {

@@ -10,7 +10,7 @@ import type {
   PreparedPlayerBackground,
 } from './desktop'
 import type { MediaRequest, MediaReply, MediaProgress } from './media'
-import type { DesktopLyricState } from './desktop-lyrics'
+import type { DesktopLyricState, LyricAppearance } from './desktop-lyrics'
 import type { PrivateNotificationBatch } from './private-notices'
 import type { LtMemberUpdate, LtPlayCommand } from './lt-members'
 import type { MiniNotice } from '../main/mini-notifications'
@@ -143,6 +143,12 @@ export interface Bridge {
   onLyricsWindowChange(callback: (open: boolean) => void): () => void
   /** Fires when the bar is locked or unlocked, from either window. */
   onLyricsLocked(callback: (locked: boolean) => void): () => void
+  /** Look of the bar: scrolling, blur, opacity, background. */
+  lyricsAppearance(): Promise<LyricAppearance>
+  setLyricsAppearance(value: Partial<LyricAppearance>): Promise<LyricAppearance>
+  onLyricsAppearance(callback: (value: LyricAppearance) => void): () => void
+  /** Send a transport command from the bar; routed to the main window. */
+  lyricsCommand(command: PlayerCommand): void
   updateMedia(value: DesktopMediaState): Promise<void>
   quit(): Promise<void>
   onDesktopInfo(callback: (info: DesktopInfo) => void): () => void

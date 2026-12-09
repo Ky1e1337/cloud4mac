@@ -1,7 +1,7 @@
 import { app, BrowserWindow, screen, shell } from 'electron'
 import { join } from 'node:path'
-import type { DesktopLyricState } from '../shared/desktop-lyrics'
-import { EMPTY_LYRIC_STATE } from '../shared/desktop-lyrics'
+import type { DesktopLyricState, LyricAppearance } from '../shared/desktop-lyrics'
+import { DEFAULT_APPEARANCE, EMPTY_LYRIC_STATE } from '../shared/desktop-lyrics'
 
 const DEFAULT_SIZE = { width: 720, height: 132 }
 const MIN_SIZE = { width: 320, height: 88 }
@@ -22,6 +22,8 @@ let latest: DesktopLyricState = EMPTY_LYRIC_STATE
 let saveTimer: NodeJS.Timeout | undefined
 /** Locked means clicks pass through to whatever is behind the bar. */
 let locked = false
+/** How the bar is styled; lives here so a reopened bar keeps its look. */
+let appearance: LyricAppearance = { ...DEFAULT_APPEARANCE }
 /** Cursor polling, active only while locked. */
 let cursorTimer: NodeJS.Timeout | undefined
 /**
@@ -170,8 +172,10 @@ export function createLyricsWindow(options: Options): BrowserWindow {
     frame: false,
     transparent: true,
     hasShadow: false,
-    // Rounded corners on macOS draw a shadow-bearing frame over the strip.
-    roundedCorners: false,
+    // Must stay true while vibrancy is on: the vibrancy layer is a plain
+    // rectangle painted by the window server, and CSS `border-radius` cannot
+    // clip it. Only AppKit's own corner rounding reaches that layer.
+    roundedCorners: true,
     // Only ever resized through the app, never by dragging its edge.
     resizable: false,
     movable: true,
@@ -197,6 +201,7 @@ export function createLyricsWindow(options: Options): BrowserWindow {
   })
 
   lyricsWin.setMenu(null)
+  applyVibrancy(lyricsWin)
   // Float above full-screen apps too, which `alwaysOnTop` alone does not do.
   lyricsWin.setAlwaysOnTop(true, 'screen-saver')
   lyricsWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
@@ -236,6 +241,7 @@ export function createLyricsWindow(options: Options): BrowserWindow {
     lyricsWin.blur()
     lyricsWin.webContents.send('lyrics-state', latest)
     lyricsWin.webContents.send('lyrics-locked', locked)
+    lyricsWin.webContents.send('lyrics-appearance', appearance)
     if (locked) applyLock(true)
     announce(true)
   })
@@ -262,6 +268,7 @@ export function showLyricsWindow(options: Options) {
     existing.blur()
     existing.webContents.send('lyrics-state', latest)
     existing.webContents.send('lyrics-locked', locked)
+    existing.webContents.send('lyrics-appearance', appearance)
     if (locked) applyLock(true)
     announce(true)
     return
@@ -294,6 +301,38 @@ export function lyricsLocked(): boolean {
 export function setLyricsLocked(value: boolean): { open: boolean; locked: boolean } {
   applyLock(value)
   return { open: isLyricsWindowVisible(), locked }
+}
+
+/**
+ * System vibrancy, not CSS blur.
+ *
+ * `backdrop-filter` inside a transparent window has nothing to sample — it
+ * cannot see the desktop — so it produces a flat wash. Vibrancy is composited
+ * by the window server and actually blurs what is behind the window.
+ */
+function applyVibrancy(win: BrowserWindow) {
+  if (process.platform !== 'darwin' || win.isDestroyed()) return
+  win.setVibrancy(appearance.blur ? 'under-window' : null)
+}
+
+export function lyricAppearance(): LyricAppearance {
+  return { ...appearance }
+}
+
+export function setLyricAppearance(value: Partial<LyricAppearance>): LyricAppearance {
+  appearance = {
+    scroll: value.scroll !== undefined ? value.scroll === true : appearance.scroll,
+    blur: value.blur !== undefined ? value.blur === true : appearance.blur,
+    opacity:
+      value.opacity !== undefined
+        ? Math.min(100, Math.max(20, Math.round(Number(value.opacity) || 0)))
+        : appearance.opacity,
+    background: value.background === 'cover' ? 'cover' : value.background === 'solid' ? 'solid' : appearance.background,
+  }
+  const win = lyricsWindow()
+  if (win) applyVibrancy(win)
+  win?.webContents.send('lyrics-appearance', appearance)
+  return { ...appearance }
 }
 
 export function lyricsWindowState(): { open: boolean; locked: boolean } {

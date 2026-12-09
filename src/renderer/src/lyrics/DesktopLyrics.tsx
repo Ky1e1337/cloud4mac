@@ -1,20 +1,31 @@
-import { useEffect, useState } from 'react'
-import { Lock, LockOpen, X } from 'lucide-react'
-import { EMPTY_LYRIC_STATE, type DesktopLyricState } from '../../../shared/desktop-lyrics'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Lock, LockOpen, Pause, Play, Settings2, SkipBack, SkipForward, X } from 'lucide-react'
+import {
+  DEFAULT_APPEARANCE,
+  EMPTY_LYRIC_STATE,
+  type DesktopLyricState,
+  type LyricAppearance,
+} from '../../../shared/desktop-lyrics'
 import { setUiLanguage, t } from '../../../shared/ui-language'
 
 /**
- * The floating lyric strip.
+ * The floating lyric bar.
  *
- * It owns almost no state: the main window decides what line is being sung and
- * pushes it here. Locked means the window is click-through, so the bar stops
- * asking for clicks and keeps only the unlock corner — the main process makes
- * that corner receivable again.
+ * Two layouts share one window: a scrolling column (the default) and a single
+ * centred line. The data arrives whole from the main window — it owns the song
+ * and the parse — so this file only decides how to draw and scroll it.
+ *
+ * Locked means the window is click-through, so the bar stops asking for clicks
+ * and keeps only the unlock corner; the main process makes that corner
+ * receivable again.
  */
 export function DesktopLyrics() {
   const [state, setState] = useState<DesktopLyricState>(EMPTY_LYRIC_STATE)
+  const [look, setLook] = useState<LyricAppearance>(DEFAULT_APPEARANCE)
   const [locked, setLocked] = useState(false)
   const [hovered, setHovered] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const column = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     // The bar is a separate document, so it needs the language set again.
@@ -24,20 +35,51 @@ export function DesktopLyrics() {
     })
     const stopState = window.together.onLyricsState(setState)
     const stopLocked = window.together.onLyricsLocked(setLocked)
+    const stopLook = window.together.onLyricsAppearance(setLook)
+    void window.together.lyricsAppearance().then(setLook)
     void window.together.lyricsWindow().then((info) => setLocked(info.locked))
     return () => {
       stopState()
       stopLocked()
+      stopLook()
     }
   }, [])
+
+  // Keep the line being sung in the middle of the column.
+  useLayoutEffect(() => {
+    const box = column.current
+    if (!box || !look.scroll) return
+    const line = box.querySelector<HTMLElement>(`[data-line="${state.activeIndex}"]`)
+    if (!line) {
+      if (state.activeIndex < 0) box.scrollTo({ top: 0 })
+      return
+    }
+    const top =
+      box.scrollTop +
+      line.getBoundingClientRect().top -
+      box.getBoundingClientRect().top -
+      (box.clientHeight - line.clientHeight) / 2
+    box.scrollTo({
+      top,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'instant'
+        : 'smooth',
+    })
+  }, [state.activeIndex, state.songId, look.scroll])
 
   async function toggleLock() {
     const info = await window.together.setLyricsLocked(!locked)
     setLocked(info.locked)
   }
 
+  async function update(patch: Partial<LyricAppearance>) {
+    const next = await window.together.setLyricsAppearance(patch)
+    setLook(next)
+  }
+
+  // Locked is click-through: anything that wants a click must go away.
+  const showChrome = !locked && (hovered || settingsOpen)
   const hasLine = !!state.current
-  // Nothing playing yet: say so instead of showing an empty strip.
   const primary = hasLine
     ? state.current
     : state.title
@@ -46,32 +88,181 @@ export function DesktopLyrics() {
 
   return (
     <div
-      className={`desktop-lyrics${locked ? ' is-locked' : ''}${state.playing ? '' : ' is-paused'}`}
+      className={`desktop-lyrics${locked ? ' is-locked' : ''}${state.playing ? '' : ' is-paused'}${
+        look.background === 'cover' ? ' has-cover' : ''
+      }`}
       onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      // Dragging is a CSS region; the buttons opt out of it below.
-      style={{ WebkitAppRegion: locked ? 'no-drag' : 'drag' } as React.CSSProperties}
+      onMouseLeave={() => {
+        setHovered(false)
+        setSettingsOpen(false)
+      }}
+      style={
+        {
+          WebkitAppRegion: locked ? 'no-drag' : 'drag',
+          // The card's own alpha; system vibrancy sits behind it.
+          '--lyric-opacity': String(look.opacity / 100),
+          '--lyric-blur': look.blur ? 'blur(18px) saturate(1.2)' : 'none',
+          // Only meaningful in `cover` mode; harmless otherwise.
+          '--lyric-cover': state.cover ? `url("${state.cover}")` : 'none',
+        } as React.CSSProperties
+      }
     >
       <div className="desktop-lyrics-body">
-        <p className="desktop-lyrics-line" aria-live="polite">
-          {primary}
-        </p>
-        {hasLine && state.translation && (
-          <p className="desktop-lyrics-translation">{state.translation}</p>
+        {look.scroll && state.lines.length > 0 ? (
+          <div className="desktop-lyrics-column" ref={column}>
+            {state.lines.map((line) => (
+              <p
+                key={`${line.time}-${line.index}`}
+                data-line={line.index}
+                className={`desktop-lyrics-item${
+                  line.index === state.activeIndex ? ' is-active' : ''
+                }${line.index < state.activeIndex ? ' is-past' : ''}`}
+              >
+                {line.text}
+                {line.translation && (
+                  <small className="desktop-lyrics-item-translation">{line.translation}</small>
+                )}
+              </p>
+            ))}
+          </div>
+        ) : (
+          <>
+            <p className="desktop-lyrics-line" aria-live="polite">
+              {primary}
+            </p>
+            {hasLine && state.translation && (
+              <p className="desktop-lyrics-translation">{state.translation}</p>
+            )}
+            {state.next && <p className="desktop-lyrics-next">{state.next}</p>}
+          </>
         )}
-        {state.next && <p className="desktop-lyrics-next">{state.next}</p>}
       </div>
 
       <div className="desktop-lyrics-rail" aria-hidden="true">
         <span style={{ width: `${Math.round(Math.max(0, Math.min(1, state.progress)) * 100)}%` }} />
       </div>
 
+      {settingsOpen && !locked && (
+        <div
+          className="desktop-lyrics-settings"
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+        >
+          <label className="lyric-setting">
+            <input
+              type="checkbox"
+              checked={look.scroll}
+              onChange={(event) => void update({ scroll: event.target.checked })}
+            />
+            <span>{t('desktopLyrics.scrollMode')}</span>
+          </label>
+          <label className="lyric-setting">
+            <input
+              type="checkbox"
+              checked={look.blur}
+              onChange={(event) => void update({ blur: event.target.checked })}
+            />
+            <span>{t('desktopLyrics.blur')}</span>
+          </label>
+          <label className="lyric-setting">
+            <span>{t('desktopLyrics.opacity')}</span>
+            <input
+              type="range"
+              min={20}
+              max={100}
+              step={1}
+              value={look.opacity}
+              onChange={(event) => void update({ opacity: Number(event.target.value) })}
+            />
+            <small>{look.opacity}%</small>
+          </label>
+          <label className="lyric-setting">
+            <span>{t('desktopLyrics.background')}</span>
+            <select
+              value={look.background}
+              onChange={(event) =>
+                void update({ background: event.target.value === 'cover' ? 'cover' : 'solid' })
+              }
+            >
+              <option value="solid">{t('desktopLyrics.backgroundSolid')}</option>
+              <option value="cover">{t('desktopLyrics.backgroundCover')}</option>
+            </select>
+          </label>
+        </div>
+      )}
+
+      {showChrome && (
+        <div
+          className="desktop-lyrics-tools"
+          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+        >
+          <div className="desktop-lyrics-transport">
+            <button
+              type="button"
+              className="desktop-lyrics-btn"
+              title={t('desktopLyrics.previous')}
+              aria-label={t('desktopLyrics.previous')}
+              disabled={!state.canPrevious}
+              onClick={() => window.together.lyricsCommand('previous')}
+            >
+              <SkipBack size={13} />
+            </button>
+            <button
+              type="button"
+              className="desktop-lyrics-btn"
+              title={state.playing ? t('desktopLyrics.pause') : t('desktopLyrics.play')}
+              aria-label={state.playing ? t('desktopLyrics.pause') : t('desktopLyrics.play')}
+              onClick={() => window.together.lyricsCommand('toggle')}
+            >
+              {state.playing ? <Pause size={13} /> : <Play size={13} />}
+            </button>
+            <button
+              type="button"
+              className="desktop-lyrics-btn"
+              title={t('desktopLyrics.next')}
+              aria-label={t('desktopLyrics.next')}
+              disabled={!state.canNext}
+              onClick={() => window.together.lyricsCommand('next')}
+            >
+              <SkipForward size={13} />
+            </button>
+          </div>
+          <button
+            type="button"
+            className="desktop-lyrics-btn"
+            title={t('desktopLyrics.settings')}
+            aria-label={t('desktopLyrics.settings')}
+            aria-pressed={settingsOpen}
+            onClick={() => setSettingsOpen((open) => !open)}
+          >
+            <Settings2 size={13} />
+          </button>
+          <button
+            type="button"
+            className="desktop-lyrics-btn"
+            title={t('desktopLyrics.lock')}
+            aria-label={t('desktopLyrics.lock')}
+            aria-pressed={false}
+            onClick={() => void toggleLock()}
+          >
+            <LockOpen size={13} />
+          </button>
+          <button
+            type="button"
+            className="desktop-lyrics-btn"
+            title={t('desktopLyrics.close')}
+            aria-label={t('desktopLyrics.close')}
+            onClick={() => void window.together.closeLyricsWindow()}
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
+
       {/*
-        Locked: only the unlock corner stays. Everything else would be dead
-        pixels over somebody else's window. Unlocked: the full set appears on
-        hover so the strip stays clean while reading.
+        Locked: only the unlock corner stays. The main process keeps that corner
+        clickable even though the rest of the window is click-through.
       */}
-      {(locked || hovered) && (
+      {locked && (
         <div
           className="desktop-lyrics-tools"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
@@ -79,24 +270,13 @@ export function DesktopLyrics() {
           <button
             type="button"
             className="desktop-lyrics-btn"
-            title={locked ? t('desktopLyrics.unlock') : t('desktopLyrics.lock')}
-            aria-label={locked ? t('desktopLyrics.unlock') : t('desktopLyrics.lock')}
-            aria-pressed={locked}
+            title={t('desktopLyrics.unlock')}
+            aria-label={t('desktopLyrics.unlock')}
+            aria-pressed
             onClick={() => void toggleLock()}
           >
-            {locked ? <Lock size={13} /> : <LockOpen size={13} />}
+            <Lock size={13} />
           </button>
-          {!locked && (
-            <button
-              type="button"
-              className="desktop-lyrics-btn"
-              title={t('desktopLyrics.close')}
-              aria-label={t('desktopLyrics.close')}
-              onClick={() => void window.together.closeLyricsWindow()}
-            >
-              <X size={13} />
-            </button>
-          )}
         </div>
       )}
     </div>

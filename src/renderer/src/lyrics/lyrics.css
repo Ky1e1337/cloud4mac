@@ -2,8 +2,9 @@
  * Desktop lyric bar.
  *
  * Its own document with no inherited theme, so everything it needs is defined
- * here. The strip is transparent: only the inner card paints, which is what
- * lets it sit over any wallpaper without a visible rectangle.
+ * here. `--lyric-opacity` and `--lyric-blur` come from the user's settings;
+ * the CSS blur is a supplement to macOS system vibrancy, not a replacement —
+ * inside a transparent window it cannot sample the desktop.
  */
 
 html,
@@ -18,7 +19,6 @@ body,
 }
 
 body.lyrics-window {
-  /* A drag handle should not look selectable. */
   user-select: none;
   -webkit-user-select: none;
   cursor: default;
@@ -35,41 +35,121 @@ body.lyrics-window {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 4px;
-  padding: 14px 54px 16px 20px;
   border-radius: 16px;
-  background: rgba(13, 13, 17, 0.72);
-  /* Backdrop blur keeps text readable over a busy wallpaper. */
-  backdrop-filter: blur(22px) saturate(1.25);
-  -webkit-backdrop-filter: blur(22px) saturate(1.25);
+  background: rgba(13, 13, 17, var(--lyric-opacity, 0.72));
+  backdrop-filter: var(--lyric-blur, blur(18px) saturate(1.2));
+  -webkit-backdrop-filter: var(--lyric-blur, blur(18px) saturate(1.2));
   border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow:
     0 10px 34px rgba(0, 0, 0, 0.34),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
   overflow: hidden;
+  transition: background 180ms ease;
 }
 
-/* Locked: the bar is click-through, so it should not advertise controls. */
+/* Cover-tinted background: the artwork bleeds through as a wash. */
+.desktop-lyrics.has-cover {
+  background:
+    linear-gradient(
+      rgba(13, 13, 17, var(--lyric-opacity, 0.72)),
+      rgba(13, 13, 17, var(--lyric-opacity, 0.72))
+    ),
+    var(--lyric-cover, none) center / cover no-repeat;
+}
+
+/* Locked: click-through, so it must not look interactive. */
 .desktop-lyrics.is-locked {
-  background: rgba(13, 13, 17, 0.58);
-  border-color: rgba(255, 255, 255, 0.04);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
-/* Locked, the strip must not look like it wants a click. */
-.desktop-lyrics.is-locked .desktop-lyrics-btn:not([aria-pressed='true']) {
-  opacity: 0.5;
-}
-
+.desktop-lyrics.is-paused .desktop-lyrics-item.is-active,
 .desktop-lyrics.is-paused .desktop-lyrics-line {
   opacity: 0.62;
 }
 
 .desktop-lyrics-body {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  min-width: 0;
+  justify-content: center;
+  padding: 6px 56px 8px 20px;
 }
+
+/* ── Scrolling column ─────────────────────────────────────────────── */
+
+.desktop-lyrics-column {
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  /* Fixed pixels on purpose. A percentage pad resolves against the WIDTH, so
+     `50%` here meant 360px inside a 132px-tall window and pushed every line out
+     of view. 55px is half of (132 - one line), enough to centre the first line. */
+  padding: 55px 0;
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 88%, transparent 100%);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 12%,
+    #000 88%,
+    transparent 100%
+  );
+}
+
+.desktop-lyrics-column::-webkit-scrollbar {
+  display: none;
+}
+
+.desktop-lyrics-item {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.42);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  text-align: center;
+  overflow-wrap: anywhere;
+  transition:
+    color 180ms ease,
+    transform 180ms ease,
+    opacity 180ms ease;
+}
+
+/* Already sung: dimmer still, so the eye stays on the current line. */
+.desktop-lyrics-item.is-past {
+  color: rgba(255, 255, 255, 0.26);
+}
+
+/* The line being sung: brightest, slightly larger, thicker. */
+.desktop-lyrics-item.is-active {
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: 0.2px;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.55),
+    0 0 14px rgba(0, 0, 0, 0.32);
+  transform: scale(1.02);
+}
+
+.desktop-lyrics-item-translation {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.desktop-lyrics-item.is-active .desktop-lyrics-item-translation {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* ── Single-line layout ───────────────────────────────────────────── */
 
 .desktop-lyrics-line {
   margin: 0;
@@ -78,7 +158,6 @@ body.lyrics-window {
   line-height: 1.3;
   letter-spacing: 0.2px;
   color: #ffffff;
-  /* A soft dark halo: white text over a light wallpaper still reads. */
   text-shadow:
     0 1px 2px rgba(0, 0, 0, 0.55),
     0 0 14px rgba(0, 0, 0, 0.32);
@@ -89,7 +168,7 @@ body.lyrics-window {
 }
 
 .desktop-lyrics-translation {
-  margin: 0;
+  margin: 3px 0 0;
   font-size: 13px;
   line-height: 1.35;
   color: rgba(255, 255, 255, 0.74);
@@ -100,7 +179,7 @@ body.lyrics-window {
 }
 
 .desktop-lyrics-next {
-  margin: 0;
+  margin: 3px 0 0;
   font-size: 12.5px;
   line-height: 1.35;
   color: rgba(255, 255, 255, 0.42);
@@ -109,6 +188,8 @@ body.lyrics-window {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ── Progress rail ────────────────────────────────────────────────── */
 
 .desktop-lyrics-rail {
   position: absolute;
@@ -123,16 +204,27 @@ body.lyrics-window {
   display: block;
   height: 100%;
   background: linear-gradient(90deg, #8b7bff, #c66bff);
-  /* Retiming here keeps the rail moving smoothly between pushes. */
   transition: width 220ms linear;
 }
+
+/* ── Controls ─────────────────────────────────────────────────────── */
 
 .desktop-lyrics-tools {
   position: absolute;
   top: 8px;
   right: 8px;
   display: flex;
+  align-items: center;
   gap: 4px;
+}
+
+.desktop-lyrics-transport {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  margin-right: 4px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .desktop-lyrics-btn {
@@ -151,17 +243,85 @@ body.lyrics-window {
     color 120ms ease;
 }
 
-.desktop-lyrics-btn:hover {
+.desktop-lyrics-btn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.18);
   color: #ffffff;
 }
 
-.desktop-lyrics-btn:active {
+.desktop-lyrics-btn:active:not(:disabled) {
   background: rgba(255, 255, 255, 0.26);
+}
+
+.desktop-lyrics-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 .desktop-lyrics-btn[aria-pressed='true'] {
   background: rgba(139, 123, 255, 0.36);
   border-color: rgba(139, 123, 255, 0.5);
   color: #ffffff;
+}
+
+/* ── Appearance panel ─────────────────────────────────────────────── */
+
+.desktop-lyrics-settings {
+  position: absolute;
+  top: 40px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 13px;
+  min-width: 208px;
+  border-radius: 11px;
+  background: rgba(20, 20, 26, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.42);
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.lyric-setting {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+
+.lyric-setting > span:first-of-type {
+  flex: none;
+  min-width: 52px;
+}
+
+.lyric-setting input[type='checkbox'] {
+  accent-color: #8b7bff;
+  width: 13px;
+  height: 13px;
+  cursor: pointer;
+}
+
+.lyric-setting input[type='range'] {
+  flex: 1;
+  min-width: 60px;
+  accent-color: #8b7bff;
+  cursor: pointer;
+}
+
+.lyric-setting small {
+  min-width: 30px;
+  text-align: right;
+  color: rgba(255, 255, 255, 0.55);
+  font-variant-numeric: tabular-nums;
+}
+
+.lyric-setting select {
+  flex: 1;
+  padding: 2px 5px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }

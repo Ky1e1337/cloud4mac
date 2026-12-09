@@ -4,7 +4,7 @@ import type { DesktopInfo, PlayerCommand, NavigationDirection } from '../shared/
 import type { Bridge, Trace, AccountNotifications } from '../shared/types'
 import type { LtMemberUpdate, LtPlayCommand } from '../shared/lt-members'
 import type { MediaProgress } from '../shared/media'
-import type { DesktopLyricState } from '../shared/desktop-lyrics'
+import type { DesktopLyricState, LyricAppearance } from '../shared/desktop-lyrics'
 const bridge: Bridge = {
   call: (request) => ipcRenderer.invoke('api', request),
   onTrace(callback) {
@@ -94,6 +94,14 @@ const bridge: Bridge = {
     ipcRenderer.on('lyrics-locked', listener)
     return () => ipcRenderer.removeListener('lyrics-locked', listener)
   },
+  lyricsAppearance: () => ipcRenderer.invoke('lyrics-appearance-get'),
+  setLyricsAppearance: (value) => ipcRenderer.invoke('lyrics-appearance-set', value),
+  onLyricsAppearance(callback) {
+    const listener = (_event: Electron.IpcRendererEvent, value: LyricAppearance) => callback(value)
+    ipcRenderer.on('lyrics-appearance', listener)
+    return () => ipcRenderer.removeListener('lyrics-appearance', listener)
+  },
+  lyricsCommand: (command) => ipcRenderer.send('lyrics-command', command),
   onDesktopInfo(callback) {
     const listener = (_event: Electron.IpcRendererEvent, info: DesktopInfo) => callback(info)
     ipcRenderer.on('desktop-info', listener)

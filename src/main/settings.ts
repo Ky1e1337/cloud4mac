@@ -8,7 +8,11 @@ import {
   type Preferences,
   type WindowGeometry,
 } from '../shared/desktop'
-import type { LyricWindowBounds } from '../shared/desktop-lyrics'
+import {
+  DEFAULT_APPEARANCE,
+  type LyricAppearance,
+  type LyricWindowBounds,
+} from '../shared/desktop-lyrics'
 
 export class SettingsStore {
   preferences: Preferences = {
@@ -18,6 +22,8 @@ export class SettingsStore {
   window: WindowGeometry | undefined
   /** The desktop lyric bar remembers where it was left. */
   lyricsWindow: LyricWindowBounds | undefined
+  /** ...and how it was styled. */
+  lyricsLook: LyricAppearance = { ...DEFAULT_APPEARANCE }
   private errorReason: 'read' | 'write' | null = null
   get error() {
     if (this.errorReason === 'read')
@@ -30,6 +36,14 @@ export class SettingsStore {
     try {
       const saved = JSON.parse(readFileSync(file, 'utf8'))
       this.preferences = { ...this.preferences, ...validatePreferences(saved.preferences || {}) }
+      const look = saved.lyricsLook
+      if (look && typeof look === 'object')
+        this.lyricsLook = {
+          scroll: look.scroll !== false,
+          blur: look.blur !== false,
+          opacity: Math.min(100, Math.max(20, Number(look.opacity) || DEFAULT_APPEARANCE.opacity)),
+          background: look.background === 'cover' ? 'cover' : 'solid',
+        }
       const lyricsWindow = saved.lyricsWindow
       if (
         lyricsWindow &&
@@ -71,6 +85,10 @@ export class SettingsStore {
     this.save(this.preferences, this.window, value)
     this.lyricsWindow = value
   }
+  saveLyricLook(value: LyricAppearance) {
+    this.save(this.preferences, this.window)
+    this.lyricsLook = value
+  }
   private save(
     preferences: Preferences,
     window: WindowGeometry | undefined,
@@ -81,7 +99,11 @@ export class SettingsStore {
       const temporary = this.file + '.tmp'
       writeFileSync(
         temporary,
-        JSON.stringify({ version: 1, preferences, window, lyricsWindow }, null, 2),
+        JSON.stringify(
+          { version: 1, preferences, window, lyricsWindow, lyricsLook: this.lyricsLook },
+          null,
+          2,
+        ),
         {
         mode: 0o600,
       })

@@ -167,15 +167,30 @@ export function App({
       songId: p.current?.id || '',
       title: p.current?.name || '',
       artist: p.current?.artist || '',
+      cover: p.current?.cover || '',
+      // The bar scrolls, so it needs the whole column, not one line.
+      lines: lines.map((entry, i) => ({
+        index: i,
+        text: entry.text,
+        translation: lyrics.translations.get(entry.time) || '',
+        time: entry.time,
+      })),
+      activeIndex: index,
       current: line?.text || '',
       next: lines[index + 1]?.text || '',
       translation: line ? lyrics.translations.get(line.time) || '' : '',
       playing: !!p.playing,
       // Whole percents are enough for a 2px rail and keep pushes rare.
       progress: Math.round(progress * 100) / 100,
+      canPrevious: lines.length > 0 && !!p.current,
+      canNext: lines.length > 0 && !!p.current,
     }
     const key = [
       state.songId,
+      // Lines arrive after the song does; without this the bar would keep an
+      // empty column when the lyrics finish loading.
+      state.lines.length,
+      state.cover,
       state.current,
       state.next,
       state.translation,

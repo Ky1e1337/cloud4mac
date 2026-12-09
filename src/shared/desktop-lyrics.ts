@@ -1,12 +1,32 @@
+/** One lyric line as the bar draws it. */
+export interface LyricLineView {
+  /** Position in the display list; the renderer keys on it. */
+  index: number
+  text: string
+  translation: string
+  /** Start time in ms — used for React keys only. */
+  time: number
+}
+
 /**
  * The desktop lyric bar is its own window, so the main window has to hand it
- * everything it draws. Only the visible slice is sent — a whole line list would
- * be re-sent on every tick for no benefit.
+ * everything it draws.
+ *
+ * The whole line list travels with every push. That costs a little more IPC
+ * than sending one line, but the bar draws a scrolling column and would
+ * otherwise have no way to show what comes next; the list only changes when the
+ * song does, and the push is skipped when nothing the bar shows has changed.
  */
 export interface DesktopLyricState {
   songId: string
   title: string
   artist: string
+  /** Album artwork URL; the `cover` background mode tints the card with it. */
+  cover: string
+  /** Every displayable line, credits already removed. */
+  lines: LyricLineView[]
+  /** Index of the line being sung, or -1 before the first. */
+  activeIndex: number
   /** The line being sung right now; empty when nothing matches. */
   current: string
   /** The line after it, shown dimmed as a hint. */
@@ -15,17 +35,49 @@ export interface DesktopLyricState {
   playing: boolean
   /** 0..1, used for the thin progress rail. */
   progress: number
+  canPrevious: boolean
+  canNext: boolean
 }
 
 export const EMPTY_LYRIC_STATE: DesktopLyricState = {
   songId: '',
   title: '',
   artist: '',
+  cover: '',
+  lines: [],
+  activeIndex: -1,
   current: '',
   next: '',
   translation: '',
   playing: false,
   progress: 0,
+  canPrevious: false,
+  canNext: false,
+}
+
+/**
+ * What the user can change about the bar's looks.
+ *
+ * `blur` is macOS system vibrancy, not CSS `backdrop-filter`: inside a
+ * transparent window the CSS filter has nothing to blur (it cannot sample the
+ * desktop), while vibrancy is composited by the window server and does.
+ */
+export interface LyricAppearance {
+  /** Scrolling column instead of one line. */
+  scroll: boolean
+  /** System vibrancy behind the card. */
+  blur: boolean
+  /** Card opacity, 0-100. */
+  opacity: number
+  /** `solid` draws a flat card; `cover` tints it with the current artwork. */
+  background: 'solid' | 'cover'
+}
+
+export const DEFAULT_APPEARANCE: LyricAppearance = {
+  scroll: true,
+  blur: true,
+  opacity: 72,
+  background: 'solid',
 }
 
 /** Where the bar sits, persisted between runs. */
