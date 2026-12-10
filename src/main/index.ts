@@ -35,7 +35,9 @@ import {
   lyricsPagePath,
   lyricsWindow,
   lyricAppearance,
+  lyricBackgroundImage,
   lyricsLocked,
+  setLyricBackgroundImage,
   lyricsWindowState,
   setLyricAppearance,
   onLyricsWindowChange,
@@ -640,6 +642,61 @@ app.whenReady().then(() => {
     if (!state || typeof state !== 'object') return
     pushLyricsState(state)
   })
+  // The lyric background lives in its own file, not in settings.json: the
+  // appearance object is rewritten on every slider tick and a base64 PNG there
+  // would mean writing megabytes while the user drags.
+  const lyricsBackgroundFile = () => join(app.getPath('userData'), 'lyrics-background.png')
+  const loadLyricsBackground = () => {
+    try {
+      const bytes = readFileSync(lyricsBackgroundFile())
+      setLyricBackgroundImage(`data:image/png;base64,${bytes.toString('base64')}`)
+    } catch {
+      setLyricBackgroundImage('')
+    }
+  }
+  ipcMain.handle('lyrics-background-pick', async (event) => {
+    // Called from the bar's own settings panel; the dialog still parents to the
+    // main window so it cannot open behind the bar.
+    assertAppSender(event)
+    const picked = await dialog.showOpenDialog(win!, {
+      title: t('desktopLyrics.chooseBackground'),
+      properties: ['openFile'],
+      filters: [{ name: t('desktopLyrics.images'), extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'heic'] }],
+    })
+    if (picked.canceled || !picked.filePaths.length) return { image: lyricBackgroundImage() }
+    const bytes = readFileSync(picked.filePaths[0])
+    // Same validation and downscaling as the player background, so a 40 MB
+    // photo cannot end up as the bar's texture.
+    let prepared
+    try {
+      prepared = preparePlayerBackground(new Uint8Array(bytes), (value) =>
+        nativeImage.createFromBuffer(value),
+      )
+    } catch (error: any) {
+      return { error: String(error?.message || t('desktopLyrics.chooseBackground')) }
+    }
+    const base64 = String(prepared.image).replace(/^data:image\/png;base64,/, '')
+    writeFileSync(lyricsBackgroundFile(), Buffer.from(base64, 'base64'), { mode: 0o600 })
+    setLyricBackgroundImage(prepared.image)
+    return { image: prepared.image }
+  })
+  ipcMain.handle('lyrics-background-clear', (event) => {
+    assertAppSender(event)
+    try {
+      rmSync(lyricsBackgroundFile(), { force: true })
+    } catch {
+      /* Nothing to remove. */
+    }
+    setLyricBackgroundImage('')
+    return { image: '' }
+  })
+  // The bar asks for it on mount; the main window never needs it.
+  ipcMain.handle('lyrics-background-get', (event) => {
+    assertAppSender(event)
+    return lyricBackgroundImage()
+  })
+  // Load the saved image once, so a reopened bar shows it immediately.
+  loadLyricsBackground()
   ipcMain.handle('lyrics-appearance-get', (event) => {
     assertAppSender(event)
     return lyricAppearance()

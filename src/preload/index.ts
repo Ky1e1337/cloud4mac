@@ -101,6 +101,14 @@ const bridge: Bridge = {
     ipcRenderer.on('lyrics-appearance', listener)
     return () => ipcRenderer.removeListener('lyrics-appearance', listener)
   },
+  lyricsBackground: () => ipcRenderer.invoke('lyrics-background-get'),
+  pickLyricsBackground: () => ipcRenderer.invoke('lyrics-background-pick'),
+  clearLyricsBackground: () => ipcRenderer.invoke('lyrics-background-clear'),
+  onLyricsBackground(callback) {
+    const listener = (_event: Electron.IpcRendererEvent, image: string) => callback(image)
+    ipcRenderer.on('lyrics-background-image', listener)
+    return () => ipcRenderer.removeListener('lyrics-background-image', listener)
+  },
   lyricsCommand: (command) => ipcRenderer.send('lyrics-command', command),
   onDesktopInfo(callback) {
     const listener = (_event: Electron.IpcRendererEvent, info: DesktopInfo) => callback(info)

@@ -24,6 +24,8 @@ export function DesktopLyrics() {
   const [look, setLook] = useState<LyricAppearance>(DEFAULT_APPEARANCE)
   const [locked, setLocked] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  /** The user's own background, as a data URL; empty when none is set. */
+  const [background, setBackground] = useState('')
   const column = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -35,6 +37,8 @@ export function DesktopLyrics() {
     const stopState = window.together.onLyricsState(setState)
     const stopLocked = window.together.onLyricsLocked(setLocked)
     const stopLook = window.together.onLyricsAppearance(setLook)
+    const stopBackground = window.together.onLyricsBackground(setBackground)
+    void window.together.lyricsBackground().then(setBackground)
     void window.together.lyricsAppearance().then(setLook)
     void window.together.lyricsWindow().then((info) => setLocked(info.locked))
     return () => {
@@ -76,6 +80,18 @@ export function DesktopLyrics() {
     setLook(next)
   }
 
+  async function pickBackground() {
+    const result = await window.together.pickLyricsBackground()
+    // The main process pushes the new image; nothing to set here unless the
+    // pick failed, in which case the previous one stays.
+    if (result.image !== undefined) setBackground(result.image)
+  }
+
+  async function clearBackground() {
+    const result = await window.together.clearLyricsBackground()
+    if (result.image !== undefined) setBackground(result.image)
+  }
+
   // The card is a window drag region, and Electron drops every mouse event on
   // those — so `onMouseEnter` never fires and hover could not be tracked in JS.
   // The controls are therefore always rendered and revealed by CSS `:hover`,
@@ -90,7 +106,7 @@ export function DesktopLyrics() {
   return (
     <div
       className={`desktop-lyrics${locked ? ' is-locked' : ''}${state.playing ? '' : ' is-paused'}${
-        look.background === 'cover' ? ' has-cover' : ''
+        look.background === 'cover' || look.background === 'custom' ? ' has-cover' : ''
       }`}
       style={
         {
@@ -101,8 +117,15 @@ export function DesktopLyrics() {
           // The card's own alpha; system vibrancy sits behind it.
           '--lyric-opacity': String(look.opacity / 100),
           '--lyric-blur': look.blur ? 'blur(18px) saturate(1.2)' : 'none',
-          // Only meaningful in `cover` mode; harmless otherwise.
-          '--lyric-cover': state.cover ? `url("${state.cover}")` : 'none',
+          // Only meaningful in `cover` / `custom` mode; harmless otherwise.
+          '--lyric-cover':
+            look.background === 'custom'
+              ? background
+                ? `url("${background}")`
+                : 'none'
+              : state.cover
+                ? `url("${state.cover}")`
+                : 'none',
         } as React.CSSProperties
       }
     >
@@ -182,14 +205,41 @@ export function DesktopLyrics() {
             <span>{t('desktopLyrics.background')}</span>
             <select
               value={look.background}
-              onChange={(event) =>
-                void update({ background: event.target.value === 'cover' ? 'cover' : 'solid' })
-              }
+              onChange={(event) => {
+                const next = event.target.value as LyricAppearance['background']
+                void update({ background: next })
+                // Picking "custom" with nothing chosen yet should lead straight
+                // to the file dialog instead of showing an unchanged card.
+                if (next === 'custom' && !background) void pickBackground()
+              }}
             >
               <option value="solid">{t('desktopLyrics.backgroundSolid')}</option>
               <option value="cover">{t('desktopLyrics.backgroundCover')}</option>
+              <option value="custom">{t('desktopLyrics.backgroundCustom')}</option>
             </select>
           </label>
+          {look.background === 'custom' && (
+            <div className="lyric-setting lyric-setting-action">
+              <button
+                type="button"
+                className="desktop-lyrics-link"
+                title={t('desktopLyrics.chooseBackground')}
+                onClick={() => void pickBackground()}
+              >
+                {t('desktopLyrics.chooseBackground')}
+              </button>
+              {background && (
+                <button
+                  type="button"
+                  className="desktop-lyrics-link"
+                  title={t('desktopLyrics.clearBackground')}
+                  onClick={() => void clearBackground()}
+                >
+                  {t('desktopLyrics.clearBackground')}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 

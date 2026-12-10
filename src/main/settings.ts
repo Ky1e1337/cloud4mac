@@ -42,7 +42,12 @@ export class SettingsStore {
           scroll: look.scroll !== false,
           blur: look.blur !== false,
           opacity: Math.min(100, Math.max(20, Number(look.opacity) || DEFAULT_APPEARANCE.opacity)),
-          background: look.background === 'cover' ? 'cover' : 'solid',
+          background:
+            look.background === 'cover'
+              ? 'cover'
+              : look.background === 'custom'
+                ? 'custom'
+                : 'solid',
         }
       const lyricsWindow = saved.lyricsWindow
       if (

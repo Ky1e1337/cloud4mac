@@ -147,6 +147,15 @@ export interface Bridge {
   lyricsAppearance(): Promise<LyricAppearance>
   setLyricsAppearance(value: Partial<LyricAppearance>): Promise<LyricAppearance>
   onLyricsAppearance(callback: (value: LyricAppearance) => void): () => void
+  /**
+   * The bar's own background image, as a PNG data URL. Owned by the main
+   * process and kept out of the appearance object so dragging a slider does not
+   * rewrite the image to disk.
+   */
+  lyricsBackground(): Promise<string>
+  pickLyricsBackground(): Promise<{ image?: string; error?: string }>
+  clearLyricsBackground(): Promise<{ image?: string }>
+  onLyricsBackground(callback: (image: string) => void): () => void
   /** Send a transport command from the bar; routed to the main window. */
   lyricsCommand(command: PlayerCommand): void
   updateMedia(value: DesktopMediaState): Promise<void>

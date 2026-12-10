@@ -69,8 +69,13 @@ export interface LyricAppearance {
   blur: boolean
   /** Card opacity, 0-100. */
   opacity: number
-  /** `solid` draws a flat card; `cover` tints it with the current artwork. */
-  background: 'solid' | 'cover'
+  /**
+   * `solid` draws a flat card, `cover` tints it with the current artwork, and
+   * `custom` uses an image the user picked. The image itself is NOT stored
+   * here: it lives as a file in userData, so dragging the opacity slider does
+   * not rewrite megabytes of base64 on every tick.
+   */
+  background: 'solid' | 'cover' | 'custom'
 }
 
 export const DEFAULT_APPEARANCE: LyricAppearance = {

@@ -357,3 +357,28 @@ body.lyrics-window {
   font: inherit;
   cursor: pointer;
 }
+
+/* Row that holds the choose/clear buttons for a custom background. */
+.lyric-setting-action {
+  justify-content: flex-start;
+  gap: 10px;
+  /* These are actions, not settings; they should not look like the rows above. */
+  padding-top: 1px;
+}
+
+.desktop-lyrics-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #a99cff;
+  font: inherit;
+  font-size: 11px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.desktop-lyrics-link:hover {
+  color: #c3b9ff;
+}

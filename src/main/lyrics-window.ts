@@ -24,6 +24,8 @@ let saveTimer: NodeJS.Timeout | undefined
 let locked = false
 /** How the bar is styled; lives here so a reopened bar keeps its look. */
 let appearance: LyricAppearance = { ...DEFAULT_APPEARANCE }
+/** data URL of the user's own background image, when one is set. */
+let customImage = ''
 /** Cursor polling, active only while locked. */
 let cursorTimer: NodeJS.Timeout | undefined
 /**
@@ -242,6 +244,7 @@ export function createLyricsWindow(options: Options): BrowserWindow {
     lyricsWin.webContents.send('lyrics-state', latest)
     lyricsWin.webContents.send('lyrics-locked', locked)
     lyricsWin.webContents.send('lyrics-appearance', appearance)
+    lyricsWin.webContents.send('lyrics-background-image', customImage)
     if (locked) applyLock(true)
     announce(true)
   })
@@ -269,6 +272,7 @@ export function showLyricsWindow(options: Options) {
     existing.webContents.send('lyrics-state', latest)
     existing.webContents.send('lyrics-locked', locked)
     existing.webContents.send('lyrics-appearance', appearance)
+    existing.webContents.send('lyrics-background-image', customImage)
     if (locked) applyLock(true)
     announce(true)
     return
@@ -319,6 +323,24 @@ export function lyricAppearance(): LyricAppearance {
   return { ...appearance }
 }
 
+/**
+ * The user's own background image.
+ *
+ * Kept out of `LyricAppearance` on purpose: that object is persisted to
+ * settings.json on every slider tick, and a base64 PNG there would mean
+ * rewriting megabytes while the user drags.
+ */
+export function lyricBackgroundImage(): string {
+  return customImage
+}
+
+export function setLyricBackgroundImage(value: string): string {
+  customImage = typeof value === 'string' ? value : ''
+  const win = lyricsWindow()
+  win?.webContents.send('lyrics-background-image', customImage)
+  return customImage
+}
+
 export function setLyricAppearance(value: Partial<LyricAppearance>): LyricAppearance {
   appearance = {
     scroll: value.scroll !== undefined ? value.scroll === true : appearance.scroll,
@@ -327,7 +349,12 @@ export function setLyricAppearance(value: Partial<LyricAppearance>): LyricAppear
       value.opacity !== undefined
         ? Math.min(100, Math.max(20, Math.round(Number(value.opacity) || 0)))
         : appearance.opacity,
-    background: value.background === 'cover' ? 'cover' : value.background === 'solid' ? 'solid' : appearance.background,
+    background:
+      value.background === 'cover' || value.background === 'custom'
+        ? value.background
+        : value.background === 'solid'
+          ? 'solid'
+          : appearance.background,
   }
   const win = lyricsWindow()
   if (win) applyVibrancy(win)
