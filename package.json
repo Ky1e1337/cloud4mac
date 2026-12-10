@@ -1,6 +1,6 @@
 {
   "name": "cloud4mac",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "license": "AGPL-3.0-only",
   "description": "Cloud4Mac — 网易云音乐 macOS 客户端（含双人/多人一起听）",
   "main": "out/main/index.js",
