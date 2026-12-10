@@ -173,22 +173,24 @@ export function DesktopLyrics() {
           className="desktop-lyrics-settings"
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
-          <label className="lyric-setting">
-            <input
-              type="checkbox"
-              checked={look.scroll}
-              onChange={(event) => void update({ scroll: event.target.checked })}
-            />
-            <span>{t('desktopLyrics.scrollMode')}</span>
-          </label>
-          <label className="lyric-setting">
-            <input
-              type="checkbox"
-              checked={look.blur}
-              onChange={(event) => void update({ blur: event.target.checked })}
-            />
-            <span>{t('desktopLyrics.blur')}</span>
-          </label>
+          <div className="lyric-setting-row">
+            <label className="lyric-setting">
+              <input
+                type="checkbox"
+                checked={look.scroll}
+                onChange={(event) => void update({ scroll: event.target.checked })}
+              />
+              <span>{t('desktopLyrics.scrollMode')}</span>
+            </label>
+            <label className="lyric-setting">
+              <input
+                type="checkbox"
+                checked={look.blur}
+                onChange={(event) => void update({ blur: event.target.checked })}
+              />
+              <span>{t('desktopLyrics.blur')}</span>
+            </label>
+          </div>
           <label className="lyric-setting">
             <span>{t('desktopLyrics.opacity')}</span>
             <input
@@ -201,45 +203,47 @@ export function DesktopLyrics() {
             />
             <small>{look.opacity}%</small>
           </label>
-          <label className="lyric-setting">
-            <span>{t('desktopLyrics.background')}</span>
-            <select
-              value={look.background}
-              onChange={(event) => {
-                const next = event.target.value as LyricAppearance['background']
-                void update({ background: next })
-                // Picking "custom" with nothing chosen yet should lead straight
-                // to the file dialog instead of showing an unchanged card.
-                if (next === 'custom' && !background) void pickBackground()
-              }}
-            >
-              <option value="solid">{t('desktopLyrics.backgroundSolid')}</option>
-              <option value="cover">{t('desktopLyrics.backgroundCover')}</option>
-              <option value="custom">{t('desktopLyrics.backgroundCustom')}</option>
-            </select>
-          </label>
-          {look.background === 'custom' && (
-            <div className="lyric-setting lyric-setting-action">
-              <button
-                type="button"
-                className="desktop-lyrics-link"
-                title={t('desktopLyrics.chooseBackground')}
-                onClick={() => void pickBackground()}
+          <div className="lyric-setting lyric-setting-row">
+            <label className="lyric-setting">
+              <span>{t('desktopLyrics.background')}</span>
+              <select
+                value={look.background}
+                onChange={(event) => {
+                  const next = event.target.value as LyricAppearance['background']
+                  void update({ background: next })
+                  // Picking "custom" with nothing chosen yet should lead straight
+                  // to the file dialog instead of showing an unchanged card.
+                  if (next === 'custom' && !background) void pickBackground()
+                }}
               >
-                {t('desktopLyrics.chooseBackground')}
-              </button>
-              {background && (
+                <option value="solid">{t('desktopLyrics.backgroundSolid')}</option>
+                <option value="cover">{t('desktopLyrics.backgroundCover')}</option>
+                <option value="custom">{t('desktopLyrics.backgroundCustom')}</option>
+              </select>
+            </label>
+            {look.background === 'custom' && (
+              <>
                 <button
                   type="button"
                   className="desktop-lyrics-link"
-                  title={t('desktopLyrics.clearBackground')}
-                  onClick={() => void clearBackground()}
+                  title={t('desktopLyrics.chooseBackground')}
+                  onClick={() => void pickBackground()}
                 >
-                  {t('desktopLyrics.clearBackground')}
+                  {t('desktopLyrics.chooseBackground')}
                 </button>
-              )}
-            </div>
-          )}
+                {background && (
+                  <button
+                    type="button"
+                    className="desktop-lyrics-link"
+                    title={t('desktopLyrics.clearBackground')}
+                    onClick={() => void clearBackground()}
+                  >
+                    {t('desktopLyrics.clearBackground')}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
         </div>
       )}
 

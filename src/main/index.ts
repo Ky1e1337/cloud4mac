@@ -655,14 +655,21 @@ app.whenReady().then(() => {
     }
   }
   ipcMain.handle('lyrics-background-pick', async (event) => {
-    // Called from the bar's own settings panel; the dialog still parents to the
-    // main window so it cannot open behind the bar.
+    // Called from the bar's own settings panel.
     assertAppSender(event)
-    const picked = await dialog.showOpenDialog(win!, {
+    // Parent to the bar, not the main window: the bar can be showing over
+    // another app's full-screen space while the main window sits on a different
+    // desktop, and a sheet attached to an off-screen window looks like the
+    // button did nothing at all.
+    const parent = lyricsWindow() ?? win
+    const options: Electron.OpenDialogOptions = {
       title: t('desktopLyrics.chooseBackground'),
       properties: ['openFile'],
       filters: [{ name: t('desktopLyrics.images'), extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'heic'] }],
-    })
+    }
+    const picked = parent
+      ? await dialog.showOpenDialog(parent, options)
+      : await dialog.showOpenDialog(options)
     if (picked.canceled || !picked.filePaths.length) return { image: lyricBackgroundImage() }
     const bytes = readFileSync(picked.filePaths[0])
     // Same validation and downscaling as the player background, so a 40 MB
